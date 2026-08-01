@@ -106,6 +106,22 @@ initialised empty git repository
 Because installing writes to `$UDTHOME` (the CallC library, the global catalog),
 run `MVPKG install` with the privilege to do so.
 
+## Registering a standalone install
+
+If you installed a package by hand — for example the standalone `udt-git` binary
+— before MVPKG was present, tell MVPKG about it so it *manages* the package and
+does not reinstall it as another package's dependency:
+
+```
+:MVPKG register mvx-lang/git
+registered mvx-lang/git 1.2.2 (managed by MVPKG)
+```
+
+`register` only records the package (in the global store manifest and this
+account's manifest); it downloads and builds nothing. A later
+`MVPKG install mvx-lang/git` of the same version is then a no-op — a newer
+version still upgrades it.
+
 ## Options
 
 - **Registry URL** — override with the `MVPKG_REGISTRY` environment variable,
