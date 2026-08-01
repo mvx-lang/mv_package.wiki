@@ -140,6 +140,17 @@ updating mvx-lang/cmd 1.0.6 -> 1.0.7
 installed mvx-lang/cmd 1.0.7 (globally cataloged)
 ```
 
+`MVPKG remove <name>` uninstalls a package — the inverse of install: it
+un-deploys the package's verbs from this account, decatalogs its programs
+globally, unstages any CallC contribution (rebuilding `libu2callc.so`), drops
+the store copy, and clears it from the manifests:
+
+```
+:MVPKG remove mvx-lang/git
+removing mvx-lang/git ...
+removed mvx-lang/git
+```
+
 ## Options
 
 - **Registry URL** — override with the `MVPKG_REGISTRY` environment variable,
