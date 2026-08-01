@@ -131,6 +131,15 @@ installed packages:
   mvx-lang/cmd 1.0.7
 ```
 
+`MVPKG update [<name>]` upgrades an installed package — or, with no name, every
+installed package — to the registry's current version:
+
+```
+:MVPKG update mvx-lang/cmd
+updating mvx-lang/cmd 1.0.6 -> 1.0.7
+installed mvx-lang/cmd 1.0.7 (globally cataloged)
+```
+
 ## Options
 
 - **Registry URL** — override with the `MVPKG_REGISTRY` environment variable,
