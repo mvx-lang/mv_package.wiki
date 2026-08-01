@@ -179,7 +179,11 @@ removed mvx-lang/git
 ## Options
 
 - **Registry URL** — override with the `MVPKG_REGISTRY` environment variable,
-  or write the URL to `~/mvpkg.conf`.
+  or write the URL to `~/mvpkg.conf`. It **must be `https`** — MVPKG installs
+  code that gets compiled, cataloged and run, so it refuses a plain-`http`
+  registry (a MITM code-injection risk). A `localhost`/`127.0.0.1` registry is
+  allowed for development; on a trusted private network you can opt out with
+  `MVPKG_INSECURE=1`.
 - **Package store** — downloads land once per system in `$MVPKG_STORE`
   (default `$UDTHOME/mvpkg`); a re-install into another account only links it up.
 - **libgit2** — the `git` package's CallC library links libgit2 1.9.x; ensure
