@@ -122,6 +122,15 @@ account's manifest); it downloads and builds nothing. A later
 `MVPKG install mvx-lang/git` of the same version is then a no-op — a newer
 version still upgrades it.
 
+`MVPKG list` shows everything MVPKG manages on this system:
+
+```
+:MVPKG list
+installed packages:
+  mvx-lang/git 1.2.2
+  mvx-lang/cmd 1.0.7
+```
+
 ## Options
 
 - **Registry URL** — override with the `MVPKG_REGISTRY` environment variable,
