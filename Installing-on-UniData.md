@@ -52,27 +52,52 @@ sudo env UDTHOME=$UDTHOME sh /path/to/udt/setup.sh ~/mvpkg
 
 ## 4. Compile and catalog the client
 
+The client is built on the [`cmd`](https://github.com/mvx-lang/mv_cmd) command
+framework: `MVPKG` is a thin dispatcher (`CMD.INIT`/`CMD.ADD`/`CMD.RUN`) that
+hands each subcommand to its own handler subroutine (`MVPKG.INSTALL`,
+`MVPKG.INFO`, …), backed by shared helpers (`MVPKG.REG`/`.META`/`.ONE`) and the
+OS seam. A cut-down copy of `cmd` ships in `udt/CMD.BP` so the bootstrap needs
+nothing else.
+
 From the operator account, copy the client programs into `BP` and build them:
 
 ```sh
 cd ~/mvpkg
-cp /path/to/udt/{MVPKG,MVPKGOS,MVPKGDEP,HTTPGET,HTTPGETFILE,JSONDECODE,MAPFIELD} BP/
-udt <<'ECL'
-BASIC BP MVPKG MVPKGOS MVPKGDEP HTTPGET HTTPGETFILE JSONDECODE MAPFIELD
-CATALOG BP MVPKGOS FORCE
-CATALOG BP MVPKGDEP FORCE
-CATALOG BP HTTPGET FORCE
-CATALOG BP HTTPGETFILE FORCE
-CATALOG BP JSONDECODE FORCE
-CATALOG BP MAPFIELD FORCE
-CATALOG BP MVPKG LOCAL FORCE
-QUIT
-ECL
+cp /path/to/udt/MVPKG* /path/to/udt/MVPKGOS /path/to/udt/MVPKGDEP \
+   /path/to/udt/HTTPGET /path/to/udt/HTTPGETFILE \
+   /path/to/udt/JSONDECODE /path/to/udt/MAPFIELD \
+   /path/to/udt/CMD.BP/CMD.INIT /path/to/udt/CMD.BP/CMD.ADD \
+   /path/to/udt/CMD.BP/CMD.RUN  BP/
+
+# every program except the MVPKG verb is cataloged globally (handlers are
+# reached by `CALL @name`, so they must resolve); MVPKG is a LOCAL verb.
+GLOBAL="MVPKGOS MVPKGDEP HTTPGET HTTPGETFILE JSONDECODE MAPFIELD
+        CMD.INIT CMD.ADD CMD.RUN
+        MVPKG.REG MVPKG.META MVPKG.ONE
+        MVPKG.INSTALL MVPKG.INFO MVPKG.LIST MVPKG.UPDATE MVPKG.REMOVE
+        MVPKG.REGISTER MVPKG.SETUP MVPKG.CONFIG MVPKG.REBUILD MVPKG.INIT"
+{
+  echo "BASIC BP $GLOBAL MVPKG"
+  for p in $GLOBAL; do echo "CATALOG BP $p FORCE"; done
+  echo "CATALOG BP MVPKG LOCAL FORCE"
+  echo "QUIT"
+} | udt
 ```
 
-The seam functions/subroutines are cataloged **globally** (so any account can
-`CALL` them); `MVPKG` itself is a **LOCAL** verb so you can type it in this
-account.
+The seam functions, the `cmd` framework, and every subcommand handler are
+cataloged **globally** (so `MVPKG`'s `CALL @handler` dispatch resolves and any
+account can `CALL` the helpers); `MVPKG` itself is a **LOCAL** verb so you can
+type it in this account.
+
+Then provision the account (records the registry, ensures the store + manifest):
+
+```
+:MVPKG init
+mvpkg initialised
+  registry: https://mv-package.heydon.io
+  store:    /path/to/$UDTHOME/mvpkg
+install packages with:  MVPKG install <name>
+```
 
 ## 5. Verify
 
