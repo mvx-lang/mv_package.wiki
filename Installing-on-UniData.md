@@ -1,0 +1,116 @@
+# Installing MVPKG on Rocket UniData
+
+MVPKG is the **bootstrap client**: you install it once, by hand, and from then
+on it installs and manages everything else (`MVPKG install mvx-lang/git`, …).
+On UniData the client is a handful of cataloged BASIC programs plus a one-time
+host setup (the shared CallC aggregator). These steps were validated on
+UniData 8.3.2.
+
+## Prerequisites
+
+- **Rocket UniData** with `$UDTHOME` set, and the C toolchain + code generators
+  that ship with it (`gcc`, `gencdef` / `genefs` / `genfunc` on `PATH`) — needed
+  by packages that contribute native CallC code (e.g. `git`).
+- **`curl`** on the host — the client shells out to it for HTTP.
+- Rights to write `$UDTHOME` (setup installs a host script and, on install,
+  rebuilds the shared CallC library) — **`sudo` or root**.
+
+## 1. Get the client source
+
+Download the published source release (or clone `mvx-lang/mv_package`):
+
+```sh
+curl -sL https://github.com/mvx-lang/mv_package/releases/download/1.0.2/mvx-lang_mvpkg-1.0.2-source.tar.gz | tar xz
+cd mvx-lang_mvpkg-1.0.2-source    # or the extracted directory
+```
+
+The UniData client lives under `udt/`.
+
+## 2. Create an operator account
+
+Make a directory a UniData account — this is where you'll run `MVPKG`:
+
+```sh
+mkdir ~/mvpkg && cd ~/mvpkg
+$UDTHOME/bin/newacct
+#   Do you want to continue (y/n)?      y
+#   Please enter account owner's login name:   <your login>
+#   Please enter the account group name:       <your group>
+```
+
+`newacct` provisions `VOC`, `BP`, and the other system files.
+
+## 3. Host setup (once per UniData host)
+
+`setup.sh` installs the CallC aggregator (`udt-callc-build`) into `$UDTHOME/bin`
+and globally catalogs the capability probe `CALLC.EXISTS` (so any account can
+ask whether an optional native add-on is present):
+
+```sh
+sudo env UDTHOME=$UDTHOME sh /path/to/udt/setup.sh ~/mvpkg
+```
+
+## 4. Compile and catalog the client
+
+From the operator account, copy the client programs into `BP` and build them:
+
+```sh
+cd ~/mvpkg
+cp /path/to/udt/{MVPKG,MVPKGOS,MVPKGDEP,HTTPGET,HTTPGETFILE,JSONDECODE,MAPFIELD} BP/
+udt <<'ECL'
+BASIC BP MVPKG MVPKGOS MVPKGDEP HTTPGET HTTPGETFILE JSONDECODE MAPFIELD
+CATALOG BP MVPKGOS FORCE
+CATALOG BP MVPKGDEP FORCE
+CATALOG BP HTTPGET FORCE
+CATALOG BP HTTPGETFILE FORCE
+CATALOG BP JSONDECODE FORCE
+CATALOG BP MAPFIELD FORCE
+CATALOG BP MVPKG LOCAL FORCE
+QUIT
+ECL
+```
+
+The seam functions/subroutines are cataloged **globally** (so any account can
+`CALL` them); `MVPKG` itself is a **LOCAL** verb so you can type it in this
+account.
+
+## 5. Verify
+
+```
+:MVPKG config
+registry: https://mv-package.heydon.io
+
+:MVPKG info mvx-lang/git
+name:         mvx-lang/git
+version:      1.2.2
+description:  git for hash-file records (branch/merge)
+dependencies: mvx-lang/cmd
+```
+
+## Install a package
+
+```
+:MVPKG install mvx-lang/git
+```
+
+This resolves and installs the dependency (`mvx-lang/cmd`) first, then for
+`git`: downloads the UniData binary, **builds the CallC library** from its
+`udt-callc/` contribution (into `$UDTHOME/bin/libu2callc.so`), globally catalogs
+the in-session `GIT` verb, and deploys it into the current account. Then:
+
+```
+:GIT INIT
+initialised empty git repository
+```
+
+Because installing writes to `$UDTHOME` (the CallC library, the global catalog),
+run `MVPKG install` with the privilege to do so.
+
+## Options
+
+- **Registry URL** — override with the `MVPKG_REGISTRY` environment variable,
+  or write the URL to `~/mvpkg.conf`.
+- **Package store** — downloads land once per system in `$MVPKG_STORE`
+  (default `$UDTHOME/mvpkg`); a re-install into another account only links it up.
+- **libgit2** — the `git` package's CallC library links libgit2 1.9.x; ensure
+  it is present at runtime (e.g. `/usr/local/lib64`).
