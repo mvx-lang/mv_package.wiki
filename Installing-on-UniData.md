@@ -64,6 +64,7 @@ From the operator account, copy the client programs into `BP` and build them:
 ```sh
 cd ~/mvpkg
 cp /path/to/udt/MVPKG* /path/to/udt/MVPKGOS /path/to/udt/MVPKGDEP \
+   /path/to/udt/SEMVER \
    /path/to/udt/HTTPGET /path/to/udt/HTTPGETFILE \
    /path/to/udt/JSONDECODE /path/to/udt/MAPFIELD \
    /path/to/udt/CMD.BP/CMD.INIT /path/to/udt/CMD.BP/CMD.ADD \
@@ -71,7 +72,7 @@ cp /path/to/udt/MVPKG* /path/to/udt/MVPKGOS /path/to/udt/MVPKGDEP \
 
 # every program except the MVPKG verb is cataloged globally (handlers are
 # reached by `CALL @name`, so they must resolve); MVPKG is a LOCAL verb.
-GLOBAL="MVPKGOS MVPKGDEP HTTPGET HTTPGETFILE JSONDECODE MAPFIELD
+GLOBAL="MVPKGOS MVPKGDEP HTTPGET HTTPGETFILE JSONDECODE MAPFIELD SEMVER
         CMD.INIT CMD.ADD CMD.RUN
         MVPKG.REG MVPKG.META MVPKG.ONE
         MVPKG.INSTALL MVPKG.INFO MVPKG.LIST MVPKG.UPDATE MVPKG.REMOVE
