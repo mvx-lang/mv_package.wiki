@@ -152,12 +152,32 @@ $ELSE
 $ENDIF
 ```
 
-### jBASE has no shell escape for `EXECUTE`
+### jBASE's `EXECUTE` runs OS commands directly
 
-`EXECUTE ... CAPTURING` works, but there is no OS command to give it. On
-6.2.1.1 all four spellings are `No such file or directory`: `SH`, `!`, `SHELL`,
-`DOS`. Code that shells out on UniData or UniVerse — a verb handing a job to its
-own CLI, say — has no route on jBASE and needs a different design.
+There is no shell-escape verb on jBASE — and none is needed, which is easy to
+get backwards. `EXECUTE` runs the command itself:
+
+```basic
+EXECUTE "echo hello" CAPTURING C              ;* C<1> = "hello"
+EXECUTE "CREATE-ACCOUNT /tmp/x" CAPTURING C   ;* really creates the account
+```
+
+What does *not* work is the wrapper other platforms use. On UniData and UniVerse
+you reach the OS through `SH -c '...'`; on jBASE `SH` is not a command, so that
+form fails with `SH: No such file or directory` — and so do `!cmd`, `SHELL cmd`
+and `DOS cmd`. It is easy to read those four failures as "no shell access" and
+conclude the platform cannot do it at all. Drop the wrapper instead.
+
+Two consequences worth planning for:
+
+- **No shell means no shell syntax.** No `2>&1`, no pipes, no globbing, no
+  quoting rules. `CAPTURING` takes stdout only, so anything the command reports
+  on stderr goes to the terminal rather than into your variable.
+- **A spawned MV binary makes its own session.** If it calls the session factory
+  — as any tool built on the jBASE API does — an install whose licence counts
+  sessions pays for two while it runs. The same is true of shelling out to
+  `udt-git` or `uv-git` on the other platforms. Fine for a one-off like clone;
+  wrong for anything in a loop.
 
 ### `KEYIN()` and `jsh`'s command loop
 
