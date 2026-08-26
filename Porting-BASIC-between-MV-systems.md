@@ -116,6 +116,58 @@ Compiler-builtin defines are a convenience that becomes a trap the moment a
 second implementation exists. Prefer the header on every platform, including the
 one that does not need it.
 
+### `CONVERT`'s arguments are in a different order on jBASE
+
+The three-argument `CONVERT` **function** is not the same function everywhere:
+
+| platform | signature |
+|---|---|
+| MVX, UniData, UniVerse | `CONVERT(from, to, expr)` |
+| **jBASE** | `CONVERT(expr, from, to)` |
+
+Both compile on both. Neither warns. The wrong order simply returns something
+plausible, which is the worst possible failure for a data-transformation call.
+
+Measured on 6.2.1.1 — converting attribute marks to newlines:
+
+```basic
+S = "aa" : CHAR(254) : "bb"
+X = CONVERT(CHAR(254), CHAR(10), S)   ;* jBASE: returns CHAR(254). One byte.
+Y = CONVERT(S, CHAR(254), CHAR(10))   ;* jBASE: "aa" LF "bb".  Correct here.
+```
+
+In mv_git this converted `LF` to `SRC` *inside the single character `AM`* and
+handed that character back, so a whole attribute record staged as **two bytes**
+— an attribute mark and a newline. Nothing was ever declared, every later read
+fell back to live values, and twelve assertions failed in ways that all pointed
+at the wrong place.
+
+Guard it, do not guess:
+
+```basic
+$IFDEF JBASE
+      OUT = CONVERT(SRC, AM, LF)
+$ELSE
+      OUT = CONVERT(AM, LF, SRC)
+$ENDIF
+```
+
+### jBASE has no shell escape for `EXECUTE`
+
+`EXECUTE ... CAPTURING` works, but there is no OS command to give it. On
+6.2.1.1 all four spellings are `No such file or directory`: `SH`, `!`, `SHELL`,
+`DOS`. Code that shells out on UniData or UniVerse — a verb handing a job to its
+own CLI, say — has no route on jBASE and needs a different design.
+
+### `KEYIN()` and `jsh`'s command loop
+
+`KEYIN()` reads a pipe perfectly well when it owns one, so a full-screen program
+can be driven headlessly. It cannot be driven *through* `jsh`: `jsh` reads its
+own input line-buffered, so piping a sentence followed by keystrokes leaves
+`KEYIN()` with `Error getting input from STDIN , errno = 0` and `jsh` then runs
+the keystrokes as its next command. Invoke the cataloged program directly and
+give it stdin.
+
 ### jBASE's environment shadows `sort`
 
 `jbase_env.sh` puts jBASE's `bin` ahead of everything, and it ships its own
