@@ -1,0 +1,202 @@
+# Porting BASIC between MV systems
+
+One rule underpins everything below:
+
+> **Compile and run on every target before trusting a change.** Each platform
+> accepts things the others refuse, so a single-platform green is not evidence.
+
+This page records differences that have actually cost time, with the evidence
+for each. It covers **MVX**, **Rocket UniData 8.3**, **Rocket UniVerse 14.2**
+and **jBASE 6.2**.
+
+## The three failure classes
+
+They are not equally dangerous, and the ordering matters when you are deciding
+how much to test:
+
+1. **Refuses to compile.** Cheap: you find out immediately.
+2. **Compiles, then misbehaves.** Expensive, but a test will catch it.
+3. **Compiles everywhere and differs silently.** Worst, because nothing fails
+   anywhere — you get a wrong answer, or a protocol that stalls with no error.
+
+Most of this page is class 2 and 3.
+
+---
+
+## 1. Reserved words
+
+### `OUT` is reserved on jBASE
+
+Verified on jBASE 6.2.1.1:
+
+```
+      SUBROUTINE TOUT(OUT)
+      OUT = 1
+      RETURN
+```
+```
+"TOUT",  line 1 (offset 13)  near RESERVED WORD "OUT":
+```
+
+The same source with the parameter renamed `GOUT` compiles clean. `OUT` is
+fine on MVX, UniData and UniVerse, so this only appears when jBASE first
+compiles the code — by which time the name may be spread over dozens of files.
+mv_git carried `OUT` in 22 `BP/` items and had to rename all of them.
+
+**If you are writing shared code, do not name anything `OUT`.**
+
+### Others found the same way
+
+| name | where | what happens |
+|---|---|---|
+| `GT` | ECL (UniData) | reserved word; a program named `BP/GT` fails to compile with a misleading caret |
+| `EQ` | MVX | relational operator — `EQ = INDEX(...)` is *"expected statement"* |
+
+---
+
+## 2. Statements that do not exist everywhere
+
+These must be excluded by the **preprocessor**, not a runtime branch — the text
+still has to compile.
+
+**Guard on the positive platform** (`$IFDEF UDT`), never on `$IFNDEF MVX`,
+which is true on every other platform too.
+
+| statement | exists on | trap elsewhere |
+|---|---|---|
+| `CALLC` | UniData | UniVerse parses `R = CALLC F(x)` as an array reference |
+| `OSREAD` / `OSWRITE` | UniData | UniVerse parses them as variables |
+| `GETENV` | UniData | UniVerse has none — capture shell output instead |
+| `KEYIN()` | MVX, UniVerse | **UniData has none**, and a bare `KEYIN` compiles as an ordinary never-assigned variable |
+| `CONVERT x TO y IN z` | UniData, UniVerse | not on MVX — the 3-argument *function* `CONVERT(from,to,expr)` works everywhere |
+| `SELECT fvar TO 9` | UniData | UniVerse rejects the numbered list: *"option 'S' requires variable name"*. A select-list **variable** works on both |
+| `MAT` parameters | UniVerse | UniData rejects them — *"redefined variable ARGV"*; `MAT ARGV(8)` in a signature is a syntax error. Only plain scalars are portable |
+| `LOCATE ... SETTING` (Format 2) | flavour-dependent | use parenthesised **Format 1** only; Format 2 searches a different level on UniData than UniVerse |
+| `OSWRITE ... ELSE` | — | no `ELSE` clause on UniData: *"Misuse of reserved word 'ELSE'"*, reported at a line well past the real one. `OSREAD ... ELSE` is fine |
+
+---
+
+## 3. Compiles everywhere, behaves differently
+
+**The dangerous section.** Nothing fails; you get a wrong answer.
+
+### `FMT(v, "R%n")` — zero-fill
+
+Honoured on UniVerse, **ignored on UniData**, which returns the mask itself:
+`FMT(5,"R%4")` gives `"%4"`. `#` fills with spaces on both. There is no portable
+zero-filled fixed-width spelling — pad by hand:
+
+```basic
+PADR = V:"" ; IF LEN(PADR) < W THEN PADR = STR("0", W-LEN(PADR)) : PADR
+```
+
+### `OCONV(str, "MX")` — hex encoding
+
+Hex-encodes a string on UniVerse; a **no-op on UniData** (there `MX` is
+numeric-to-hex: `OCONV(255,"MX")` gives `"FF"`).
+
+**Use `"MX0C"`** — string-to-hex on both, byte-identical, `CHAR(254)` included,
+and `ICONV(...,"MX0C")` round-trips with length preserved.
+
+Both of these hit a length-framed wire protocol at once and produced no error
+anywhere: a framed wire has no resynchronisation point, so a short frame just
+makes the far end wait forever.
+
+### VOC attribute 1 carries a description
+
+UniVerse writes attribute 1 as `"F "` — **with a trailing space** — when the
+`CREATE.FILE` description is empty, and appends the description when there is
+one, so a described file reads `"F Customer master"`.
+
+**Anything matching attribute 1 must take the first TOKEN.** Matching the whole
+field made `mv_voc_class("F ", 2)` answer "not a file" for every file in the
+account, and every downstream rule silently stopped firing.
+
+### Where compiled objects live
+
+| platform | object |
+|---|---|
+| UniVerse | a **separate file** named for the source file: `BP` → `BP.O` |
+| UniData | **inside** the source file, as `_<PROG>` beside `<PROG>` |
+| MVX | `CATALOG/`, which is not a record file |
+
+Anything walking an account's records needs all three rules, because a
+repository is shared *between* systems.
+
+---
+
+## 4. Per-platform facts worth knowing before you start
+
+### jBASE
+
+- **The master file is `MD`, not `VOC`** — the first platform to disagree.
+- `MD` **is** the `MD]D` file: `jstat MD` reports `File …/MD]D`, and `CT MD` /
+  `CT DICT MD` return the same records. The master file is dictionary-only, so
+  no `MD` data file exists on disk — code that skips `]D` names as dictionaries
+  makes the master file invisible.
+- `CREATE-ACCOUNT` registers the name in `/jbasedata/SYSTEM]D` and **refuses a
+  name already there**. `DELETE-ACCOUNT -f <name>` clears it — and **deletes the
+  directory it points at**, so guard it.
+- `CREATE-FILE` writes no MD record. `SET-FILE <acct> <file> <name>` does, and
+  takes the account **name**, not a path.
+- A fresh account's MD holds 242 stock records; the template is
+  `$JBCRELEASEDIR/src/MD]D`.
+
+### UniVerse
+
+- **Every BASIC source file needs a trailing newline** or the compiler reports
+  *"End of File unexpected"* at the last line.
+- `CREATE.FILE` asks **seven** questions, and the seventh is the file
+  description — leave it empty (see attribute 1, above).
+- Sockets are TCP-only; FIFOs carry binary if length-framed, and `READBLK` must
+  never over-request.
+
+### UniData
+
+- `$INCLUDE` resolution needs `CREATE.FILE DIR BP.INC`, **not**
+  `CREATE.FILE BP.INC 19`.
+- CallC gives C **no file API**, so a C extension cannot read records: BASIC
+  drives the I/O and C does the work.
+
+---
+
+## 5. Environment traps that make failures lie
+
+These produce failures that point nowhere near their cause. Check them before
+believing a mass failure is a code regression.
+
+- **`TERM` must be set** (`export TERM=vt100`) on UniData and UniVerse. A bare
+  non-interactive shell has no `TERM`, verbs produce **empty** output, and a
+  whole suite reads as broken. Nothing in the failure mentions `TERM`.
+- **Licence seats are few.** UniData TE licenses 2 concurrent sessions;
+  UniVerse TE has 2 seats (`uvlictool`). A suite faster than seats are released
+  transiently wants a third, and the symptom is never the same twice: an
+  explicit *"user limit has been reached"*, or empty output, or the **next**
+  command reporting a cold session's login banner. Report seats before a run —
+  an unreported licence makes every failure below it misleading.
+- **A dead session can hold a slot.** UniData leaves a phantom `listuser` entry
+  with no process; clear it with `deleteuser`.
+- **Stale artefacts answer for the new ones.** A rebuilt package does not change
+  what runs if the *installed* binary is what the test invokes; a shared library
+  assembled from two fragments staging the same object silently keeps one of
+  them. Both have shipped month-old code while the install reported success.
+
+---
+
+## 6. Preprocessor traps
+
+- **`$IFDEF` inside a comment still counts.** Both of these compile clean on
+  UniData and fail on UniVerse.
+- **`$ELSE`-nested guards** are not portable — flatten them.
+
+---
+
+## Keeping this page current
+
+When a port turns up a difference, add it here **with the evidence** — the
+source that failed and the exact message — not a summary. The message is what
+the next person will search for.
+
+Put it in the section that matches how it fails, since that is what decides how
+hard it is to find: refuses to compile, compiles and misbehaves, or compiles
+everywhere and differs silently.
