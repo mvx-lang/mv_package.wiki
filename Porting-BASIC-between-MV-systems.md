@@ -45,6 +45,39 @@ mv_git carried `OUT` in 22 `BP/` items and had to rename all of them.
 
 **If you are writing shared code, do not name anything `OUT`.**
 
+### jBASE reserves a lot of ordinary names
+
+`OUT` is not special. Verified on 6.2.1.1, every one of these fails as a
+variable or parameter name:
+
+| name | seen in |
+|---|---|
+| `OUT` | 22 files in mv_git |
+| `SUB` | `SUBROUTINE X(SUB, …)` |
+| `SENTENCE` | `SUBROUTINE X(SPEC, SENTENCE, SKIP)` |
+| `STATUS` | `STATUS = 6` |
+| `KEY` | `KEY = FIELD(S, " ", 3)` |
+| `DIR` | a variable named `DIR` |
+
+The message names the word, which makes these cheap once you are compiling on
+jBASE at all:
+
+```
+"GIT.CMD.ADD",  line 20 (offset 12)  near RESERVED WORD "SUB":
+SUBROUTINE GIT.CMD.ADD(SUB, DESC, HANDLER)
+           ^
+	syntax error
+```
+
+**The cost is in when you find out.** All six compile fine on MVX, UniData and
+UniVerse, so they accumulate freely until jBASE first sees the code — in mv_git
+they had reached 16 programs, and because the catalog step discarded its output
+the failures were invisible: the suite reported a clean run while a third of
+the verb's subroutines were simply absent from the library.
+
+If you are writing BASIC that may reach jBASE, treat this as a naming rule
+rather than a debugging exercise.
+
 ### Others found the same way
 
 | name | where | what happens |
