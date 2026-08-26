@@ -80,6 +80,42 @@ the verb's subroutines were simply absent from the library.
 If you are writing BASIC that may reach jBASE, treat this as a naming rule
 rather than a debugging exercise.
 
+### `$IFDEF` on a symbol you never included is silently *false*
+
+`$IFDEF` asks the preprocessor about a symbol, and `PLATFORM.H` is where the
+build declares them. A source that guards a branch with `$IFDEF ENGINE` but
+never says `$INCLUDE BP.INC PLATFORM.H` does not fail to compile — it quietly
+compiles the `$ELSE` arm. Everywhere.
+
+This is the most expensive bug shape in this document, because **the compiler
+that is easiest to develop against can hide it**. `mvx-basic` predefines `MVX`
+and `ENGINE`, so on MVX the guarded branch is taken regardless of what the
+source says. On UniData and UniVerse `$ELSE` happens to be the correct answer,
+so nothing looks wrong there either.
+
+In mv_git, fifteen handlers were in this state. It surfaced only when jBASE
+became the first platform where `ENGINE` arrives *only* through `PLATFORM.H` —
+and there all fifteen took a dispatch path with no arms for them, so most of the
+verb answered `unknown git-object operation`.
+
+Two rules:
+
+- Any source that uses `$IFDEF` must include the header that declares the
+  symbols. No exceptions — a guard reading an undeclared symbol is not a guard.
+- **Test it structurally**, because at runtime it is invisible on the platforms
+  where `$ELSE` is right anyway:
+
+```sh
+for f in BP/*; do
+    grep -q '$IFDEF' "$f" || continue
+    grep -q 'INCLUDE BP.INC PLATFORM.H' "$f" || echo "unguarded: $f"
+done
+```
+
+Compiler-builtin defines are a convenience that becomes a trap the moment a
+second implementation exists. Prefer the header on every platform, including the
+one that does not need it.
+
 ### jBASE's environment shadows `sort`
 
 `jbase_env.sh` puts jBASE's `bin` ahead of everything, and it ships its own
