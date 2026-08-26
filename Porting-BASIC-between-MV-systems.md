@@ -59,6 +59,7 @@ variable or parameter name:
 | `KEY` | `KEY = FIELD(S, " ", 3)` — `GIT.CONFIG`, `GITCONFIG`, `GIT.ATTR` |
 | `DIR` | `GIT.CLONE` line 46, `GITCLONE` line 2 |
 | `COUNT` | `GITLOG` line 2 — note this is also a *function* on every MV system |
+| `DATA` | `GIT.OSFILE` line 32 |
 
 The message names the word, which makes these cheap once you are compiling on
 jBASE at all:
