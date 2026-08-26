@@ -185,6 +185,42 @@ believing a mass failure is a code regression.
 
 ## 6. Preprocessor traps
 
+### `$DEFINE` takes no value on UniData
+
+It is a **flag for `$IFDEF`**, not a macro with a value. All three of these fail
+to compile on UniData 8.3:
+
+```basic
+$DEFINE MVMASTER "VOC"     * syntax error ... missing quote "
+$DEFINE MVMASTER 'VOC'     * syntax error ... missing quote '
+$DEFINE MVMASTER VOC       * syntax error at the $INCLUDE line
+```
+
+The error is reported against the **including** line, not the `$DEFINE`, so it
+points at the wrong file:
+
+```
+main program: syntax error at or before
+<line 1>       $INCLUDE TSTINC PLATB.H
+```
+
+**jBASE and MVX both accept a valued define** and substitute it — verified on
+6.2.1.1 and on MVX, where `$DEFINE MVMASTER "MD"` then `CRT MVMASTER` prints
+`MD`. So this compiles on two platforms and fails on a third, which is the
+worst way to find out.
+
+To give BASIC a per-platform *value*, generate it into the per-platform
+`PLATFORM.H` as an ordinary assignment instead:
+
+```basic
+      MVMASTER = "MD"        * written by build-jbase.sh
+      MVMASTER = "VOC"       * written by the others
+```
+
+Every source `$INCLUDE`s `PLATFORM.H` immediately after its `SUBROUTINE` line,
+so an assignment there is legal and becomes the first executable statement.
+
+
 - **`$IFDEF` inside a comment still counts.** Both of these compile clean on
   UniData and fail on UniVerse.
 - **`$ELSE`-nested guards** are not portable — flatten them.
