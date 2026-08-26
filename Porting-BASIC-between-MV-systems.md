@@ -80,6 +80,24 @@ the verb's subroutines were simply absent from the library.
 If you are writing BASIC that may reach jBASE, treat this as a naming rule
 rather than a debugging exercise.
 
+### jBASE's environment shadows `sort`
+
+`jbase_env.sh` puts jBASE's `bin` ahead of everything, and it ships its own
+`sort`. Any shell script that sources the environment and then pipes through
+`sort` gets jBASE's, which answers:
+
+```
+No file name could be found for your query
+```
+
+It is the only coreutil shadowed on 6.2.1.1 (`grep`, `uniq`, `head`, `tail`,
+`wc`, `find`, `sed` and `awk` all still resolve to `/usr/bin`), which is what
+makes it easy to miss — everything else in the pipeline behaves. The failure
+looks like a quoting or working-directory problem rather than the wrong binary,
+and it produced several confidently wrong diagnoses here before it was spotted.
+
+Use `/usr/bin/sort` in any script that sources `jbase_env.sh`.
+
 ### Others found the same way
 
 | name | where | what happens |
