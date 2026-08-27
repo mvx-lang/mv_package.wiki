@@ -60,6 +60,8 @@ variable or parameter name:
 | `DIR` | `GIT.CLONE` line 46, `GITCLONE` line 2 |
 | `COUNT` | `GITLOG` line 2 — note this is also a *function* on every MV system |
 | `DATA` | `GIT.OSFILE` line 32 |
+| `LN` | `MVPKG.INSTALL`, `MVPKG.REMOVE` — jBASE's natural-log function |
+| `NEG` | `MVPKG.INSTALL` — jBASE's negate function |
 
 The message names the word, which makes these cheap once you are compiling on
 jBASE at all:
@@ -258,7 +260,8 @@ which is true on every other platform too.
 | `KEYIN()` | MVX, UniVerse | **UniData has none**, and a bare `KEYIN` compiles as an ordinary never-assigned variable |
 | `CONVERT x TO y IN z` | UniData, UniVerse | not on MVX — the 3-argument *function* `CONVERT(from,to,expr)` works everywhere |
 | `SELECT fvar TO 9` | UniData | UniVerse rejects the numbered list: *"option 'S' requires variable name"*. A select-list **variable** works on both |
-| `MAT` parameters | UniVerse | UniData rejects them — *"redefined variable ARGV"*; `MAT ARGV(8)` in a signature is a syntax error. Only plain scalars are portable |
+| `MAT` parameters | UniVerse | UniData rejects them — *"redefined variable ARGV"*; `MAT ARGV(8)` in a signature is a syntax error. Only plain scalars are portable. jBASE accepts them but the dimension is **real** — it range-checks at compile time, so a signature's `MAT A(1)` rejects `A(2)` in the body |
+| `DEFFUN f() CALLING "*NAME"` | UniData, UniVerse | **jBASE has no `CALLING` clause** — *syntax error near "CALLING"*. jBASE resolves a `DEFFUN` by name against the catalog, so where the name is already cataloged the aliasing is not needed; guard the clause and declare the plain `DEFFUN` |
 | `LOCATE ... SETTING` (Format 2) | flavour-dependent | use parenthesised **Format 1** only; Format 2 searches a different level on UniData than UniVerse |
 | `OSWRITE ... ELSE` | — | no `ELSE` clause on UniData: *"Misuse of reserved word 'ELSE'"*, reported at a line well past the real one. `OSREAD ... ELSE` is fine |
 
