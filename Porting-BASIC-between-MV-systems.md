@@ -235,6 +235,66 @@ and it produced several confidently wrong diagnoses here before it was spotted.
 
 Use `/usr/bin/sort` in any script that sources `jbase_env.sh`.
 
+### `GETENV` does not exist on jBASE, and the error names your variable
+
+`GETENV("HOME")` compiles on jBASE and then fails at RUN time with
+
+```
+Error in Conversion Code "HOME"
+Unknown conversion code.
+```
+
+which reads as a bad `OCONV` mask rather than a missing function -- the argument
+you passed is quoted back at you as though it were a conversion code.  It is
+already on the not-everywhere list below; the reason it earns a section is that
+the error points at the wrong thing, so it survives a casual read of the output.
+
+Found by running mvpkg on jBASE 6.2.1.1: 21 env reads across 9 programs, and
+only 3 of them were in the OS seam.
+
+### jBASE accounts have an `MD`, not a `VOC`
+
+`OPEN "VOC"` fails on every jBASE account -- there is no such file.  The account
+dictionary is `MD` (240 records in a freshly created account).  Guard the name,
+do not assume the open failing means the account is broken:
+
+```
+$IFDEF JBASE
+      OPEN "MD" TO VF ELSE ...
+$ELSE
+      OPEN "VOC" TO VF ELSE ...
+$ENDIF
+```
+
+### `CREATE.FILE DIR <name>` makes a file called DIR
+
+UniData reads `DIR` as the file TYPE.  jBASE reads it as the file NAME, and
+leaves `DIR` and `DIR]D` in the account while the file you asked for never
+appears.  Nothing errors, so the failure surfaces later as a missing file.
+
+### Cataloging to a per-account `$JBCDEV_LIB` breaks `CALL`
+
+`JBCDEV_LIB` and `JBCDEV_BIN` are UNSET by default, and the default is what you
+want: `CATALOG` writes `$HOME/lib/lib0.so.<n>` and the runtime resolves against
+it.  Point them at an account-local `lib/` and everything still compiles and
+catalogs -- reporting success -- but every call fails at run time with
+
+```
+** Error [ SUBROUTINE_CALL_FAIL ] **
+Unable to perform CALL to subroutine CMD.INIT
+```
+
+because nothing tells the loader about the new location.  This is the same trap
+as the `libjbgit.so` one below: on jBASE the OUTPUT location of a catalog is
+configurable and the SEARCH path is not.
+
+### `CREATE-ACCOUNT` takes one argument
+
+`CREATE-ACCOUNT <path>` -- the last element of the path becomes the account
+name.  It refuses a directory that is not empty unless given `-f`, and creates
+`bin/`, `lib/` and the `MD`.  A bare directory with a `BP` in it is not an
+account: `COUNT MD` answers *"No file name could be found for your query"*.
+
 ### Others found the same way
 
 | name | where | what happens |
