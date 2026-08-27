@@ -335,6 +335,13 @@ ran -- compiling proves nothing here, because the broken cases compile.
 Write nested guards, or `$IFDEF` the negative case, or put the fact in the
 generated PLATFORM.H and test one symbol.
 
+**MVX will not be "fixed" to support this, deliberately.**  MVX is our own
+compiler, so adding `||` there is possible -- and would be a trap: source using
+it would compile correctly on MVX and be silently wrong on jBASE, or refuse to
+compile at all on UniData.  One symbol per `$IFDEF` is the portable subset, so
+that is the subset MVX targets too.  Being as capable as the least capable
+system is the point.
+
 ### On jBASE, a `$DEFINE` inside a FALSE `$IFDEF` still takes effect
 
 This is the same trap one level deeper, and it is the more expensive one:
