@@ -369,6 +369,46 @@ The fix is not a better guard.  Put the platform fact in the generated
 `PLATFORM.H`, where only the platform that needs it gets a copy and there is no
 `$IFDEF` to leak through.  See MVMASTER above.
 
+### Reaching a shell from jBASE: write the command to a file
+
+UniData's `!` prefix hands the line to a shell.  jBASE has no `!` -- `EXECUTE`
+reaches the OS **directly**, argv-style.  There is no shell, so `|`, `>`, `&&`
+and `$?` are not special, and quotes arrive as literal characters instead of
+grouping anything.  `EXECUTE '!mkdir -p /x'` fails as:
+
+```
+!mkdir: No such file or directory
+```
+
+**`sh -c "..."` does not fix it**, and it is the first thing everyone tries: the
+quotes meant to hold the command together are passed through as text, so the
+command arrives split across argv.
+
+What works is to write the command to a script and run `sh` on the script:
+
+```
+   SHSCRIPT = SHCMD
+   SHSCRIPT<-1> = "echo $? > " : SHR      ;* exit status, which CAPTURING never gives
+   OSWRITE SHSCRIPT ON SHF
+   EXECUTE "sh " : SHF CAPTURING SHOUT
+```
+
+The **file is the quoting boundary** -- nothing re-parses the command text
+between there and `sh` -- so pipelines, redirection, quotes and `$?` all behave
+normally.  The `EXECUTE` line carries a command and a path and nothing else.
+
+Two traps inside that:
+
+* **Do not redirect on the EXECUTE line.**  `EXECUTE "sh f > out 2>&1"` hands
+  jBASE `>` and `2>&1` as literal argv words -- the very problem being solved.
+  Redirect inside the script, or take stdout through `CAPTURING`.
+* **`OSWRITE ... ON f ELSE` is a syntax error** on jBASE, as on UniData.  No
+  `ELSE` clause.
+
+Getting the status back needs `FIELD(rc, CHAR(10), 1)`, not `TRIM(rc)`: `echo`
+leaves a newline, `TRIM` strips only spaces, and `NUM()` then rejects the value
+so every status reads as "unknown".
+
 ### Others found the same way
 
 | name | where | what happens |
