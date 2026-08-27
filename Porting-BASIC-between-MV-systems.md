@@ -179,6 +179,33 @@ Two consequences worth planning for:
   `udt-git` or `uv-git` on the other platforms. Fine for a one-off like clone;
   wrong for anything in a loop.
 
+### jBASE `EXECUTE ... CAPTURING` cannot see stderr, and has no exit status
+
+It takes **stdout alone**, and there is no status to inspect afterwards. The
+workaround every other platform uses is unavailable too: jBASE's argument
+handling means `/bin/sh -c "cmd 2>&1"` arrives as a *filename* for sh to run.
+
+So a command that failed and explained itself on stderr reaches BASIC as an
+empty variable — indistinguishable from a command that succeeded quietly. If
+what you are running can fail in a way you must react to, run it from C
+(`popen` with `2>&1`) and hand BASIC both the text and the status.
+
+### Two silent C traps when writing a jBASE DEFC primitive
+
+Both take the process down with **exit 201 and no message at all** — the `CRT`
+before the `CALL` prints, the one after does not:
+
+- **`-std=c11` is strict ISO C.** `strdup`, `popen`, `pclose` and the
+  `<sys/wait.h>` status macros are POSIX, so they are not declared, and an
+  undeclared function is assumed to return `int` — which truncates a 64-bit
+  pointer. `free()` on it kills the process. `#define _POSIX_C_SOURCE 200809L`
+  before the includes.
+- **Return values come back as the DEFC's result**, not through an extra `VAR`.
+  Storing an integer into a `VAR` the caller passed fails the same silent way.
+
+The compiler warns about the first (`implicit declaration of function`) if you
+are reading build output — which is a good reason not to send it to /dev/null.
+
 ### `KEYIN()` and `jsh`'s command loop
 
 `KEYIN()` reads a pipe perfectly well when it owns one, so a full-screen program
