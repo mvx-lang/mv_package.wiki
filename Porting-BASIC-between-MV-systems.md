@@ -307,6 +307,61 @@ name.  It refuses a directory that is not empty unless given `-f`, and creates
 `bin/`, `lib/` and the `MD`.  A bare directory with a `BP` in it is not an
 account: `COUNT MD` answers *"No file name could be found for your query"*.
 
+### `$IFDEF` has no OR — and two systems pretend it does
+
+There is no portable way to write "either of these symbols".  Neither spelling
+works, and the two failure modes are not equally kind:
+
+| | `$IFDEF AA \|\| BB` | `$IFDEF AA OR BB` |
+|---|---|---|
+| UniData | syntax error | syntax error |
+| jBASE | **compiles, reads `AA`, ignores the rest** | same |
+| MVX | **compiles, reads `AA`, ignores the rest** | same |
+| UniVerse | not tested | not tested |
+
+UniData is the honest one: it refuses.  jBASE and MVX take the first symbol and
+silently discard everything after it, which means the construct *appears to
+work* whenever the defined symbol happens to be written first:
+
+```
+$DEFINE BB
+$IFDEF BB || AA     -> TRUE   (looks like OR works)
+$IFDEF AA || BB     -> FALSE  (same expression, reordered)
+```
+
+Both were tested by DEFINING ONLY THE SECOND SYMBOL and printing which branch
+ran -- compiling proves nothing here, because the broken cases compile.
+
+Write nested guards, or `$IFDEF` the negative case, or put the fact in the
+generated PLATFORM.H and test one symbol.
+
+### On jBASE, a `$DEFINE` inside a FALSE `$IFDEF` still takes effect
+
+This is the same trap one level deeper, and it is the more expensive one:
+
+```
+$IFDEF MVX
+$DEFINE GETENV ENV
+$ENDIF
+   V = GETENV("HOME")
+```
+
+On jBASE, where `MVX` is not defined, that still rewrites `GETENV` to `ENV`.
+The compiler mentions it only as a warning -- *"Variable ENV is never assigned"*
+-- so the program compiles, catalogs, and fails at RUN time with
+
+```
+Error in Conversion Code "HOME"
+Unknown conversion code.
+```
+
+which names your variable as though it were a bad `OCONV` mask.  `GETENV` itself
+works perfectly well on jBASE; the guard around it was the bug.
+
+The fix is not a better guard.  Put the platform fact in the generated
+`PLATFORM.H`, where only the platform that needs it gets a copy and there is no
+`$IFDEF` to leak through.  See MVMASTER above.
+
 ### Others found the same way
 
 | name | where | what happens |
