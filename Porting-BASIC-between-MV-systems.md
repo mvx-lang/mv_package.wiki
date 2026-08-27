@@ -255,16 +255,28 @@ only 3 of them were in the OS seam.
 ### jBASE accounts have an `MD`, not a `VOC`
 
 `OPEN "VOC"` fails on every jBASE account -- there is no such file.  The account
-dictionary is `MD` (240 records in a freshly created account).  Guard the name,
-do not assume the open failing means the account is broken:
+dictionary is `MD` (240 records in a freshly created account).
+
+Do NOT guard each open.  The name is one fact, and a codebase that opens the
+master dictionary in fourteen places would carry fourteen copies of it.  Declare
+it once in the generated `PLATFORM.H`:
 
 ```
-$IFDEF JBASE
-      OPEN "MD" TO VF ELSE ...
-$ELSE
-      OPEN "VOC" TO VF ELSE ...
-$ENDIF
+EQUATE MVMASTER TO "MD"        <- jBASE
+EQUATE MVMASTER TO "VOC"       <- MVX, UniData, UniVerse
 ```
+
+and write `OPEN MVMASTER TO F`.  Two details matter:
+
+* **`EQUATE`, not a valued `$DEFINE`.**  UniData has no value-substitution form
+  of `$DEFINE`, so `$DEFINE MVMASTER "VOC"` will not substitute there.  `EQUATE`
+  to a string literal is ordinary MV BASIC and compiles on all four.
+* **Bake the value in; do not `$IFDEF` inside PLATFORM.H.**  A nested guard is
+  precisely the construct that compiles on UniData and fails on UniVerse, and a
+  generated per-platform file has no reason to carry a decision it already made.
+
+Have the error messages name `MVMASTER` too, so a failure says which file it
+could not open.
 
 ### `CREATE.FILE DIR <name>` makes a file called DIR
 
