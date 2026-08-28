@@ -274,6 +274,10 @@ and write `OPEN MVMASTER TO F`.  Two details matter:
 * **Bake the value in; do not `$IFDEF` inside PLATFORM.H.**  A nested guard is
   precisely the construct that compiles on UniData and fails on UniVerse, and a
   generated per-platform file has no reason to carry a decision it already made.
+  The same applies to an `$IFDEF` inside an `$ELSE` anywhere: use one flat
+  top-level guard per platform, even though it repeats a little.  mvpkg's test
+  suite now fails the build on a nested one, having found two that had been
+  working on three systems and broken on the fourth.
 
 Have the error messages name `MVMASTER` too, so a failure says which file it
 could not open.
@@ -464,6 +468,32 @@ second there is no built-in at all, so it has to come from the shell
 Both are worth routing through a single subroutine each rather than guarding at
 every call site -- mvpkg has 42 `OSREAD`/`OSWRITE` and 20 `GETENV` uses, and
 guarding those in place would mean 62 copies of the same two facts.
+
+### `RETURN(value)` needs its parentheses on UniVerse
+
+In a `FUNCTION`, UniVerse requires the parenthesised form:
+
+```
+FUNCTION F(A)
+   RETURN(A : "-ok")      <- compiles
+   RETURN A : "-ok"       <- syntax error on UniVerse, fine everywhere else
+```
+
+The error is reported against the `RETURN` line and mentions neither functions
+nor parentheses:
+
+```
+Variable Name (LOCAL) unexpected, Was expecting: ';', End of Line
+```
+
+`RETURN(x)` is accepted by MVX, UniData and jBASE too, so it is the portable
+spelling -- always write the parentheses.
+
+### `@USER.TYPE` is UniData-only
+
+UniVerse has no such variable.  Guard the check, not the program, and decide
+what "cannot ask" should mean: for an advisory message, assume interactive,
+because staying silent in a real terminal is worse than printing in a phantom.
 
 ### Others found the same way
 
