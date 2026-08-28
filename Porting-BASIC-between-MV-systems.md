@@ -317,11 +317,17 @@ works, and the two failure modes are not equally kind:
 | UniData | syntax error | syntax error |
 | jBASE | **compiles, reads `AA`, ignores the rest** | same |
 | MVX | **compiles, reads `AA`, ignores the rest** | same |
-| UniVerse | not tested | not tested |
+| UniVerse | **silently false** if the first symbol is undefined; **compile error** if it is defined | same |
 
 UniData is the honest one: it refuses.  jBASE and MVX take the first symbol and
 silently discard everything after it, which means the construct *appears to
-work* whenever the defined symbol happens to be written first:
+work* whenever the defined symbol happens to be written first.
+
+UniVerse is the worst of the four, because it does BOTH depending on the input:
+with the first symbol undefined it skips the block quietly, and with the first
+symbol defined it enters the block and then chokes on the leftover tokens.  The
+same line therefore compiles on one machine and fails on another according to
+which symbols happen to be set.
 
 ```
 $DEFINE BB
@@ -408,6 +414,56 @@ Two traps inside that:
 Getting the status back needs `FIELD(rc, CHAR(10), 1)`, not `TRIM(rc)`: `echo`
 leaves a newline, `TRIM` strips only spaces, and `NUM()` then rejects the value
 so every status reads as "unknown".
+
+### Provisioning a UniVerse account: answer TWO prompts, not one
+
+A directory is not an account until `uv` has set it up, and running `uv` there
+asks two questions, not one.  Piping only `Y` leaves you with no `VOC` and the
+misleading impression that setup silently failed:
+
+```
+This directory is not set up for uniVerse.
+Would you like to set it up (Y/N)? Y
+ 0. Ideal UniVerse compatibility
+ 1. IN2 compatibility          ...
+Which way do you wish to configure your VOC ?
+```
+
+So:
+
+```sh
+mkdir -p "$T" && cd "$T"
+printf 'Y\n0\nQUIT\n' | "$UVHOME/bin/uv"      # 0 = Ideal UniVerse
+[ -e VOC ] || { echo "not provisioned"; exit 1; }   # always assert it worked
+```
+
+**Let `CREATE.FILE` make its own directory.**  `mkdir BP` followed by
+`CREATE.FILE BP 19` fails -- the directory already exists -- and you are left
+with a directory that is not a file, which then reports *"Unable to open BP
+file"* from the compiler rather than from the thing that actually went wrong.
+The same applies to UniData, where a pre-made `MVPKG.INC` leaves the VOC pointer
+uncreated and `$INCLUDE` then cannot find it.
+
+### UniVerse has neither `OSREAD`/`OSWRITE` nor `GETENV`
+
+Both are on the not-everywhere table below, but it is worth seeing what they
+look like, because neither error names the missing feature:
+
+```
+000027   OSREAD DEF FROM UDT : "/bin/work/cfuncdef" ELSE DEF = ""
+              ^   Variable Name (UNDEFINED) unexpected, Was expecting: Assignment Operator
+
+         Array 'GETENV' never dimensioned.
+```
+
+UniVerse parses `OSREAD` as a variable being assigned, and `GETENV(...)` as a
+subscripted array.  Use `OPENSEQ`/`READSEQ`/`WRITESEQ` for the first; for the
+second there is no built-in at all, so it has to come from the shell
+(`printenv NAME`).
+
+Both are worth routing through a single subroutine each rather than guarding at
+every call site -- mvpkg has 42 `OSREAD`/`OSWRITE` and 20 `GETENV` uses, and
+guarding those in place would mean 62 copies of the same two facts.
 
 ### Others found the same way
 
