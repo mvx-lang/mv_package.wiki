@@ -495,6 +495,51 @@ UniVerse has no such variable.  Guard the check, not the program, and decide
 what "cannot ask" should mean: for an advisory message, assume interactive,
 because staying silent in a real terminal is worse than printing in a phantom.
 
+### UniVerse checks `COMMON` block sizes across a `CALL`; jBASE does not
+
+A caller declaring
+
+```
+COMMON /CMDPKG/ CNAME, CDESC, CSUBS, CDESCS, CHANDLERS
+```
+
+against a subroutine declaring the same block with one more variable runs fine
+on jBASE and fails on UniVerse at RUN time:
+
+```
+Program "X": Line 1, COMMON size mismatch in subroutine "CMD.INIT".
+Program "X": Line 1, Unable to load subroutine.
+```
+
+Which is the better behaviour -- but it means a mismatched declaration can sit
+in working jBASE code for a long time before UniVerse finds it.  Keep the block
+in one include, or copy it exactly.
+
+### Building an `SH -c` command: build the quotes, do not write them
+
+The UniVerse shell escape is `SH -c`, so the whole command becomes ONE argument
+to `sh` and has to survive two parsers.  Spelling that inline mixes `'` and `"`
+until neither balances, and the failure is silent:
+
+```
+   EXECUTE "SH -c 'curl -sL -o " : TMP : ' "' : URL : "'" CAPTURING C
+```
+
+emits `SH -c 'curl -sL -o /tmp/f "https://...'` -- the double quote never
+closes, curl sees no URL, writes nothing, and the caller gets `""` with no error
+raised anywhere.  It is indistinguishable from an empty response.
+
+Build the quotes from character codes so the nesting is explicit:
+
+```
+   UDQ = CHAR(34) ; USQ = CHAR(39)
+   EXECUTE "SH -c " : UDQ : "curl -sL -o " : TMP : " " : USQ : URL : USQ : UDQ CAPTURING C
+```
+
+Better still, where the command is complex, write it to a script and run `sh` on
+the file -- see the jBASE section above.  The same reasoning applies: a command
+that contains quotes cannot survive being wrapped in more quotes.
+
 ### Others found the same way
 
 | name | where | what happens |
