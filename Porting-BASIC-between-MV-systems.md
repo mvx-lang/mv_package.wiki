@@ -154,6 +154,29 @@ $ELSE
 $ENDIF
 ```
 
+**The statement form is not the escape.** `CONVERT chars TO chars IN var` works
+on jBASE and on U2, but **MVX rejects it** — `expected '=' in assignment`. So
+there is no single spelling of `CONVERT`, function or statement, that compiles
+and behaves on all four.
+
+**Often you do not want `CONVERT` at all.** The commonest use is "clean up a
+shell capture", and `FIELD` says that portably in one spelling:
+
+```basic
+* the FIRST LINE of a capture, with any mark or CR ahead of it dropped
+LINE1 = FIELD(FIELD(FIELD(X, @AM, 1), CHAR(10), 1), CHAR(13), 1)
+```
+
+Verified identical on MVX, UniData 8.3, UniVerse 14.2 and jBASE 6.2.1.1.
+
+**It recurred.** This page already carried the warning above when mv_package#54
+was filed, and mvpkg still had the U2 order in **six** places — because the
+symptom never looked like `CONVERT`. There it turned `MVPKGOS "PLATFORM"` into
+`udt:<LF>:<LF>:le`, the newlines went into a registry query string, the HTTP
+call failed, and every install reported *"not found in registry"*. A documented
+trap is not a fixed one: when you meet this, grep the whole tree for `CONVERT(`
+rather than fixing the site in front of you.
+
 ### jBASE's `EXECUTE` runs OS commands directly
 
 There is no shell-escape verb on jBASE — and none is needed, which is easy to
