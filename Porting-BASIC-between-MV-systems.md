@@ -820,6 +820,39 @@ which is true on every other platform too.
 
 ---
 
+
+### `X<-1> = ""` does not append on UniVerse
+
+The append form adds an element on UniData and jBASE. On UniVerse an EMPTY value
+is a no-op — the array does not grow — so two arrays maintained in parallel fall
+out of step the moment one of them takes an empty:
+
+```basic
+      A<-1> = "one"   ; B<-1> = "1.0"
+      A<-1> = "two"   ; B<-1> = ""
+      A<-1> = "three" ; B<-1> = "3.0"
+```
+
+| platform | `DCOUNT(A)` | `DCOUNT(B)` | `B<2>` |
+|---|---|---|---|
+| UniVerse | 3 | **2** | **"3.0"** |
+| UniData | 3 | 3 | `""` |
+| jBASE | 3 | 3 | `""` |
+
+Nothing fails. Every read after the empty is simply off by one, and it stays
+that way in whatever the record is written to. It cost a package manager its
+version column: each package was paired with the NEXT one's version, so a
+freshly installed package reported as needing an upgrade.
+
+**Use an explicit index for parallel arrays**, and the class disappears:
+
+```basic
+      N = N + 1 ; C<N> = "two" ; D<N> = ""      ;* both grow, always
+```
+
+The same applies to `<-1>` on values and subvalues. If you must use the append
+form, never let one of a parallel pair take an empty — push a sentinel instead.
+
 ## 3. Compiles everywhere, behaves differently
 
 **The dangerous section.** Nothing fails; you get a wrong answer.
