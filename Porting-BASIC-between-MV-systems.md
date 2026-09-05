@@ -94,6 +94,32 @@ the verb's subroutines were simply absent from the library.
 If you are writing BASIC that may reach jBASE, treat this as a naming rule
 rather than a debugging exercise.
 
+### `SETTING` is reserved on UniData — and it reserves it as a *label* too
+
+`LOCATE ... SETTING` makes `SETTING` a keyword, so a GOSUB label named for what
+the routine does is a compile error on UniData while compiling clean on MVX:
+
+```
+main program: syntax error at or before
+<line 23>       GOSUB SETTING
+          ------------------^
+Misuse of reserved word 'SETTING'
+Expecting: number,variable
+
+main program: syntax error at or before
+<line 61> SETTING:
+          ------^
+Misuse of reserved word 'SETTING'
+```
+
+Both the `GOSUB` and the label itself are reported, so — as with jBASE's `LN` —
+one bad name reads as two faults. Worth noting because the usual advice is to
+watch *variable* names: a label is just as exposed, and label names tend to be
+plain English verbs (`SETTING`, `STATUS`, `DATA`) which is exactly the vocabulary
+these dialects keep for themselves.
+
+Found in `MVPKG.CONFIG` (mv_package#30), which had compiled on MVX first.
+
 ### `$IFDEF` on a symbol you never included is silently *false*
 
 `$IFDEF` asks the preprocessor about a symbol, and `PLATFORM.H` is where the
@@ -824,6 +850,7 @@ that contains quotes cannot survive being wrapped in more quotes.
 |---|---|---|
 | `GT` | ECL (UniData) | reserved word; a program named `BP/GT` fails to compile with a misleading caret |
 | `EQ` | MVX | relational operator — `EQ = INDEX(...)` is *"expected statement"* |
+| `SETTING` | UniData | `LOCATE ... SETTING`; fails as a **label**, not only a variable |
 
 ---
 
