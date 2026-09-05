@@ -821,6 +821,24 @@ The remote operating system file "/store/pkg/BP.O" does not exist.
 So `mkdir -p <dir>.O` before compiling.  UniData needs nothing equivalent: its
 objects go inside the source file as `_<PROG>`.
 
+**And the pointer comes in a pair.**  Compiling through a file pointer you wrote
+yourself makes UniVerse create a SECOND VOC record for the object side:
+
+```
+Creating file "MVPKG.SRC.O" as a remote pointer to operating system file
+  "/store/pkg/BP.O".
+```
+
+It survives, and nothing you wrote knows about it.  Re-point the original at a
+different directory and the compiler still writes to the old one, because the
+`.O` record was never updated — so a loop that compiles several trees through one
+temporary pointer puts every object in the FIRST tree, and catalogs every program
+against it.  Measured across five packages: only the first had any objects, and
+every catalog entry named it.
+
+Delete `<name>.O` alongside `<name>` whenever you create or drop a temporary
+pointer.
+
 ---
 
 ## 4. Per-platform facts worth knowing before you start
