@@ -311,6 +311,48 @@ UniData reads `DIR` as the file TYPE.  jBASE reads it as the file NAME, and
 leaves `DIR` and `DIR]D` in the account while the file you asked for never
 appears.  Nothing errors, so the failure surfaces later as a missing file.
 
+### One package's DEFC symbols can break every cataloged program you have
+
+jBASE catalogs **per user**, not per account: `CATALOG BP FOO` from an account
+leaves that account's own `bin/` and `lib/` empty and writes `$HOME/bin/FOO`,
+with subroutines going into a single shared `$HOME/lib/lib0.so`.
+
+That sharing has a sharp edge. A program whose `DEFC` names a symbol the loader
+cannot find does not fail on its own — it makes **the shared library
+unloadable**, so every *other* cataloged program for that user stops working
+too, with a message naming neither of them:
+
+```
+jBASE: /home/rocky/lib/lib0.so.314: undefined symbol: JBCURLGETFILE
+ ** Error [ SUBROUTINE_CALL_FAIL ] **
+Unable to perform CALL to subroutine CMD.INIT , Line 32 , Source MVPKG
+```
+
+That is MVPKG failing because an unrelated HTTP package was cataloged earlier in
+a different account. The symbol named is not the one being called, and the
+program named has nothing to do with the package at fault.
+
+Two consequences worth designing around:
+
+- **A package that adds DEFC entry points must ship its library and get it
+  loaded** — see the `LD_PRELOAD` section above. Cataloging the BASIC half alone
+  leaves a landmine for everything else that user runs.
+- **`DELETE-CATALOG` is the cure**, and it rebuilds the shared library as it
+  goes:
+
+  ```
+  Object HTTPGET decataloged successfully
+  Library /home/rocky/lib/lib0.so.315 rebuild okay
+  ```
+
+  Note the version number moving: each catalog change writes a new `lib0.so.N`,
+  which is also why a stale `LD_PRELOAD` or a long-lived session can be pinned to
+  an older one.
+
+Measured on jBASE 6.2.1.1 while installing mvpkg (mv_package#60): the install
+was correct and `MVPKG list` still failed, because an earlier experiment had
+left an unresolved symbol in the user's `lib0.so`.
+
 ### Cataloging to a per-account `$JBCDEV_LIB` breaks `CALL`
 
 `JBCDEV_LIB` and `JBCDEV_BIN` are UNSET by default, and the default is what you
