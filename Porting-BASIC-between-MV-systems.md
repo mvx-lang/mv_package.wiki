@@ -405,6 +405,33 @@ The library inside the directory is still named `lib0.so.<n>`: what you get to
 choose is the DIRECTORY, not the filename. Isolation is per directory, which is
 enough.
 
+**Where to keep the search path: jBASE's own config, not a shell profile.**
+`$JBCGLOBALDIR/config/jbase_config.json` carries an `environment` array that
+every session reads, with `$VAR` expansion — the same array `PATH` and
+`LD_LIBRARY_PATH` are set in, and jBASE documents this variable there itself:
+
+```
+# JBCOBJECTLIST defines the directories to find user shared object libraries
+# where user subroutines are located.
+#   {"name": "JBCOBJECTLIST", "default": "$HOME/lib"},
+```
+
+A profile in the account directory is not an option: **jBASE reads nothing from
+an account directory.** A `.profile` dropped in one is ignored, and
+`JBCOBJECTLIST` is empty by default — so anything kept there needs a human to
+source it every session. On a stock install the config is group `jbase` and
+group-writable, so an operator can maintain it without sudo.
+
+**Order matters, and `$HOME/lib` belongs LAST.** jBASE searches the list in
+order, so whatever sits earliest wins a name. `$HOME/lib` is where a tool
+catalogs its own bootstrap copies of names that real packages later provide —
+put it first and those cut-down copies shadow the real package for every program
+on the system, permanently, while everything still *appears* to work.
+
+**Setting `JBCDEV_LIB` from BASIC:** `PUTENV("JBCDEV_LIB=" : DIR)` works and the
+`EXECUTE`d `CATALOG` inherits it, so a program can direct a catalog without
+shelling out.
+
 ### jBASE takes a path where U2 needs a file pointer
 
 To compile from a tree outside the account — a package store, a staged
