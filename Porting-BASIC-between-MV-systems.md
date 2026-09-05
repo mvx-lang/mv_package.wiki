@@ -537,6 +537,105 @@ file"* from the compiler rather than from the thing that actually went wrong.
 The same applies to UniData, where a pre-made `MVPKG.INC` leaves the VOC pointer
 uncreated and `$INCLUDE` then cannot find it.
 
+### Creating a UniVerse file from BASIC: stack the answers with `DATA`
+
+`CREATE.FILE` asks its seven questions **whatever arguments you give it**, and
+there is no argument form that answers them.  Every spelling that looks like it
+should either mis-parses or leaves the DATA part unspecified:
+
+```
+>CREATE.FILE MVPKG.INC 19
+Please enter the following information for the DATA file:
+Modulo           =                     <- the 19 was read as the DICT modulo
+
+>CREATE.FILE DIR MVPKG.INC             <- the UniData spelling
+Improper modulo number entered.
+Please enter the following information for the DICTionary file:
+Modulo           =
+```
+
+From TCL you can pipe the answers.  **From BASIC you cannot**, and a question
+asked inside `EXECUTE` is not an error — it is a hang.  Put the answers on the
+input stack instead:
+
+```basic
+      DATA 1, 2, 3, 1, 2, 19, ""       ;* dict 1/2/3, data 1/2/19, empty description
+      EXECUTE "CREATE.FILE MVPKG.INC" CAPTURING JUNK
+      CLEARDATA
+```
+
+Three things about that line are load-bearing:
+
+- **The empty seventh answer is the file description.**  Leave it out and the
+  question is asked; answer it with text and VOC attribute 1 becomes
+  `F <description>` (see below), which breaks anything matching on `"F"`.
+- **Types 18 (hashed) and 19 (directory), never 30.**  UniVerse *rejects* 30,
+  re-prompts, and the re-prompt eats the rest of the stack — so the file is
+  never created **and** the leftovers are inherited by whatever `EXECUTE`s next.
+  That second failure lands a long way from its cause.
+- **`CLEARDATA` afterwards**, for the same reason: a create that consumes fewer
+  answers than it was handed leaves the rest on the stack.
+
+Verified on UniVerse 14.2.1.  It is idempotent — creating a file that already
+exists leaves the file, and its records, alone.
+
+### A VOC file pointer says `F` on UniVerse and `DIR` on UniData
+
+Same record, three attributes, different attribute 1 — and UniVerse does not
+accept the UniData spelling, so a hand-written pointer just fails to open:
+
+| platform | attribute 1 |
+|---|---|
+| UniVerse | `F` |
+| UniData, jBASE | `DIR` |
+
+```basic
+      WRITE ("DIR" : @FM : SDIR : @FM : "D_BP") ON VOC, "MVPKG.SRC"
+      OPEN "MVPKG.SRC" TO F ELSE PRINT "cannot open"   ;* <- taken, on UniVerse
+```
+
+Read one of UniVerse's own back (`CT VOC BP`) and it says `F`.  This matters
+whenever code writes a *temporary* pointer to reach a directory outside the
+account — a package store, a staged tree — because there `CREATE.FILE` is not
+an option and the pointer has to be built by hand.
+
+### Cataloging on UniVerse is per account, and `*NAME` is not
+
+UniVerse has a global catalog, but its layout is not UniData's
+`$UDTHOME/sys/CTLG/<letter>/<name>` and code that addresses that tree finds
+nothing.  The workable unit is the **account**: `CATALOG <file> <prog> LOCAL
+FORCE` registers the program in this account's VOC, which is what makes it both
+typeable as a verb *and* `CALL`able as a subroutine.
+
+Two consequences that both fail confusingly:
+
+- **The catalog pointer is type `V`, not `C`.**  UniData writes `C`; UniVerse's
+  LOCAL catalog writes `V`, with the object path in attribute 2.  A
+  catalog-lookup helper reading only `"C"` answers "not cataloged" for every
+  program on UniVerse — so an availability probe reports a working dependency
+  as absent, and a package with a fallback bundles its own copy of something
+  already installed.
+
+- **`DEFFUN ... CALLING "*NAME"` asks for the GLOBAL catalog.**  The leading
+  star is not decoration; with LOCAL cataloging it fails at run time with
+
+  ```
+  Program "MVPKG.SEARCH": Line 42, "*MVPKG.MAPFIELD" is not in the CATALOG space.
+  ```
+
+  even though `MVPKG.MAPFIELD` is cataloged and callable.  Drop the star —
+  `CALLING "MVPKG.MAPFIELD"` resolves through the account's VOC.  UniData needs
+  the star, so this is a real per-platform difference and not a tidy-up:
+
+  ```basic
+  $IFDEF UDT
+     DEFFUN MAPFIELD(A, B, C, D, E) CALLING "*MVPKG.MAPFIELD"
+  $ENDIF
+  $IFDEF UV
+     DEFFUN MAPFIELD(A, B, C, D, E) CALLING "MVPKG.MAPFIELD"
+  $ENDIF
+  ```
+
 ### UniVerse has neither `OSREAD`/`OSWRITE` nor `GETENV`
 
 Both are on the not-everywhere table below, but it is worth seeing what they
@@ -708,6 +807,20 @@ account, and every downstream rule silently stopped firing.
 Anything walking an account's records needs all three rules, because a
 repository is shared *between* systems.
 
+**On UniVerse the `.O` directory must already exist.**  Compiling from a file
+that points outside the account — a package store, a staged tree — the compiler
+creates the *pointer* to the object file and then stops, because the OS
+directory behind it is not there:
+
+```
+Creating file "MVPKG.SRC.O" as a remote pointer to operating system file "/store/pkg/BP.O".
+The remote operating system file "/store/pkg/BP.O" does not exist.
+[ENOENT] No such file or directory
+```
+
+So `mkdir -p <dir>.O` before compiling.  UniData needs nothing equivalent: its
+objects go inside the source file as `_<PROG>`.
+
 ---
 
 ## 4. Per-platform facts worth knowing before you start
@@ -731,8 +844,15 @@ repository is shared *between* systems.
 
 - **Every BASIC source file needs a trailing newline** or the compiler reports
   *"End of File unexpected"* at the last line.
-- `CREATE.FILE` asks **seven** questions, and the seventh is the file
-  description — leave it empty (see attribute 1, above).
+- `CREATE.FILE` asks **seven** questions whatever arguments you pass, and the
+  seventh is the file description — leave it empty (see attribute 1, above).
+  From BASIC, stack the answers with `DATA` (see above); there is no argument
+  form that avoids the questions.
+- **Cataloging is per account.**  `CATALOG <file> <prog> LOCAL FORCE` is the
+  unit that works; the pointer it leaves is VOC type `V`, and `CALLING "*NAME"`
+  will not find it.
+- A directory that is not a VOC-registered **file** is invisible to `BASIC`,
+  which reports it by compiling nothing rather than by failing.
 - Sockets are TCP-only; FIFOs carry binary if length-framed, and `READBLK` must
   never over-request.
 
