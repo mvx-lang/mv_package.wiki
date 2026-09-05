@@ -365,9 +365,33 @@ catalogs -- reporting success -- but every call fails at run time with
 Unable to perform CALL to subroutine CMD.INIT
 ```
 
-because nothing tells the loader about the new location.  This is the same trap
-as the `libjbgit.so` one below: on jBASE the OUTPUT location of a catalog is
-configurable and the SEARCH path is not.
+because nothing tells the loader about the new location.
+
+**Correction (measured on 6.2.1.1): the search path IS configurable — with
+`JBCOBJECTLIST`.** Setting `JBCDEV_LIB` alone moves the output and leaves the
+loader looking in the old place, which is the failure above. Set both and it
+works, for a cataloged SUBROUTINE as well as a verb:
+
+```sh
+# build time — where the catalog is written
+JBCDEV_LIB=/opt/pkg/cmd/lib JBCDEV_BIN=/opt/pkg/cmd/lib  CATALOG BP CMD.INIT
+    Library /opt/pkg/cmd/lib/lib0.so.1 rebuild okay
+
+# run time — where the loader looks
+JBCOBJECTLIST=/opt/pkg/cmd/lib  ZCALLER
+    got: subroutine reached          # without JBCOBJECTLIST: SUBROUTINE_CALL_FAIL
+```
+
+That matters for more than tidiness. The default puts every package's catalog in
+ONE `$HOME/lib/lib0.so`, where a single unresolvable `DEFC` symbol makes the
+whole library unloadable and breaks every other cataloged program for that user
+(see the section above). Giving each package its own `JBCDEV_LIB` directory
+isolates that damage — the same shape MVX already has, where a package builds
+`LIB/libcmd.so` of its own rather than sharing one.
+
+The library inside the directory is still named `lib0.so.<n>`: what you get to
+choose is the DIRECTORY, not the filename. Isolation is per directory, which is
+enough.
 
 ### `CREATE-ACCOUNT` takes one argument
 
