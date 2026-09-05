@@ -870,6 +870,33 @@ objects go inside the source file as `_<PROG>`.
 These produce failures that point nowhere near their cause. Check them before
 believing a mass failure is a code regression.
 
+**A system-wide catalog makes a failed install look like a working one.**
+UniData's catalog is `$UDTHOME/sys/CTLG`, shared by every account on the
+machine, and jBASE's is `~/lib`, shared by every account of that user. So an
+install that compiles NOTHING still leaves a runnable account, resolving
+against whatever an earlier install left there — for months, in one case.
+
+The check that missed it asked whether the object exists:
+
+```sh
+ls "$UDTHOME"/sys/CTLG/*/MVPKGOS >/dev/null 2>&1 || die "catalog failed"
+```
+
+It cannot fail on a machine that has ever installed the package. Ask instead
+whether **this run** produced it:
+
+```sh
+MARK=$(mktemp)                  # before the catalog step
+...
+find "$UDTHOME"/sys/CTLG/*/MVPKGOS -newer "$MARK" | head -1
+```
+
+The same applies to the compile: `udt` and `jsh` both report a failed compile on
+stdout and still **exit 0**, so the exit status is not evidence and the output
+is. It surfaced only when a newly added program had no stale entry to fall back
+on — which is the general shape of it: shared state hides a broken install until
+something genuinely new is asked for.
+
 - **`TERM` must be set** (`export TERM=vt100`) on UniData and UniVerse. A bare
   non-interactive shell has no `TERM`, verbs produce **empty** output, and a
   whole suite reads as broken. Nothing in the failure mentions `TERM`.
