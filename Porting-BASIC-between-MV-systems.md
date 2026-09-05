@@ -45,6 +45,18 @@ mv_git carried `OUT` in 22 `BP/` items and had to rename all of them.
 
 **If you are writing shared code, do not name anything `OUT`.**
 
+### `LN` is reserved on jBASE
+
+`LN` is the natural-log function, so `LN = DCOUNT(X, @AM)` is a syntax error —
+and the compiler reports the NEXT line as a second error too, so one bad name
+reads like two faults:
+
+```
+"MVPKGOS",  line 383 (offset 2)  near RESERVED WORD "LN":
+"MVPKGOS",  line 391 (offset 2)  near RESERVED WORD "NEXT":
+2 errors were found
+```
+
 ### jBASE reserves a lot of ordinary names
 
 `OUT` is not special. Verified on 6.2.1.1, every one of these fails as a
@@ -392,6 +404,27 @@ isolates that damage — the same shape MVX already has, where a package builds
 The library inside the directory is still named `lib0.so.<n>`: what you get to
 choose is the DIRECTORY, not the filename. Isolation is per directory, which is
 enough.
+
+### jBASE takes a path where U2 needs a file pointer
+
+To compile from a tree outside the account — a package store, a staged
+release — UniData and UniVerse need a temporary file pointer in the master
+file.  jBASE does not: `BASIC` and `CATALOG` both take a **path** directly, and
+both take a wildcard over it:
+
+```
+BASIC   /home/rocky/mvpkg/mvx-lang_getopt/BP *      -> 11 compiled
+CATALOG /home/rocky/mvpkg/mvx-lang_getopt/BP *      -> 11 cataloged
+```
+
+And the pointer approach does not merely differ, it does not work: an `MD`
+record of `DIR`/path/`D_BP` — the UniData spelling — **fails to open**, and so
+does a `Q` pointer to the path.
+
+**Nor will `SELECT` enumerate such a directory.**  Opening the path succeeds and
+then selects nothing — 0 items against 11 files — and jBASE's own `CREATE-FILE
+... TYPE=UD` behaves the same.  So list the directory with the shell when you
+need the names, and hand the path to the verbs when you need the work done.
 
 ### `CREATE-ACCOUNT` takes one argument
 
@@ -802,7 +835,17 @@ account, and every downstream rule silently stopped firing.
 |---|---|
 | UniVerse | a **separate file** named for the source file: `BP` → `BP.O` |
 | UniData | **inside** the source file, as `_<PROG>` beside `<PROG>` |
+| jBASE | **inside** the source file too, but as `$<PROG>` |
 | MVX | `CATALOG/`, which is not a record file |
+
+The two prefixes bite the same way and in shell as well as BASIC: a loop over
+`BP/*` that does not skip them finds twice as many "programs" after the first
+compile and tries to build `_MVPKGOS` or `$MVPKGOS`.  In `sh`, note that `$*` in
+a case pattern is the **positional parameters** — the literal needs escaping:
+
+```sh
+case "$f" in (\$*|.*) continue ;; esac
+```
 
 Anything walking an account's records needs all three rules, because a
 repository is shared *between* systems.
