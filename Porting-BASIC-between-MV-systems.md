@@ -639,6 +639,36 @@ Three things about that line are load-bearing:
 Verified on UniVerse 14.2.1.  It is idempotent — creating a file that already
 exists leaves the file, and its records, alone.
 
+### A Q-pointer names an ACCOUNT, and the account has to be registered
+
+Reaching a file in another account, a `Q`-pointer's second attribute is an
+account NAME, resolved through `UD.ACCOUNT` — so it only works for accounts that
+registry knows:
+
+```
+MVPKG.STORE:                     :CT MVPKG.STORE installed
+Q                                MVPKG.STORE is not a desired record in VOC file.
+mvpkg                            :CT UD.ACCOUNT mvpkg
+MVPKG.STORE                      UD.ACCOUNT does not exist in VOC file.
+```
+
+An account made by hand — `newacct`, or an installer that provisions its own —
+is not in there, and the pointer names something unresolvable. A **file pointer
+carrying absolute paths** needs no registry:
+
+```basic
+      WRITE ("F" : @FM : P : "/MVPKG.STORE" : @FM : P : "/D_MVPKG.STORE") ON VOC, "MVPKG.STORE"
+```
+
+Verified on UniData 8.3 and UniVerse 14.2.1. **jBASE needs neither** — it opens
+an absolute path as a file directly, which the other two refuse:
+
+| platform | `OPEN "/path/to/FILE"` | `F` pointer with paths |
+|---|---|---|
+| jBASE | works | — |
+| UniData | fails | works |
+| UniVerse | fails | works |
+
 ### A VOC file pointer says `F` on UniVerse and `DIR` on UniData
 
 Same record, three attributes, different attribute 1 — and UniVerse does not
