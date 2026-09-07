@@ -987,6 +987,52 @@ callers look wrong. If you convert on jBASE, use the `CONVERT` **statement** —
 the `CONVERT()` *function* takes its arguments in the opposite order there (see
 §3 above) and returns rubbish rather than failing.
 
+### UniData's `BASIC` verb SEGFAULTS at 26 items; UniVerse takes any number
+
+`BASIC <file> <item> <item> ...` takes a list of items to compile. On **UniData
+8.3 a list of 26 or more crashes the session with SIGSEGV** — after compiling
+every one of them successfully, so the output reads like a clean run right up to
+the moment it dies:
+
+```
+item id =GIT.AGENT
+Compiling Unibasic: .../BP/GIT.AGENT in mode 'u'.
+compilation finished
+Segmentation fault
+```
+
+**It is the count, not the length.** Measured with synthetic programs so the name
+length is controlled:
+
+| items | name length | list bytes | result |
+|---|---|---|---|
+| 26 | 4 | 130 | **SIGSEGV** |
+| 26 | 21 | 572 | **SIGSEGV** |
+| 25 | 21 | 550 | clean |
+
+130 bytes crashes where 550 bytes passes, so there is no command-line limit to
+work around by shortening names — the list has to be shorter than 26. Nor is it
+one bad program: two *disjoint* 26-item sets crash identically and both 25-item
+sets pass. **UniVerse has no such limit** and compiled the same 59 items in one
+command.
+
+Compile in batches (mv_package uses 20, leaving room for the ceiling to be lower
+on another release). In mv_package#125 this made a 59-program package
+uninstallable on any UniData machine that did not already have its objects
+built.
+
+**Two things make this hard to see, and both are worth knowing on their own:**
+
+- **A crashed install leaves its objects behind**, so the *next* attempt compiles
+  nothing and succeeds. The bug reads as intermittent, and a control run measures
+  nothing unless the built package is deleted by hand first.
+- **Each SIGSEGV strands a UniData session holding a licence slot.** On a 2-user
+  Trial Edition, two crashes lock the system out with `Licensed # of users has
+  been reached` — which looks nothing like the original fault. Clear them with
+  `listuser` + `deleteuser -f <pid>`, and note that **`listuser` writes its
+  session table to STDERR**: a `2>/dev/null` silently discards exactly the rows
+  needed to clean up, and the cleanup then appears to run and do nothing.
+
 ### VOC attribute 1 carries a description
 
 UniVerse writes attribute 1 as `"F "` — **with a trailing space** — when the
