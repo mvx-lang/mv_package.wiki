@@ -773,6 +773,11 @@ Both are worth routing through a single subroutine each rather than guarding at
 every call site -- mvpkg has 42 `OSREAD`/`OSWRITE` and 20 `GETENV` uses, and
 guarding those in place would mean 62 copies of the same two facts.
 
+And when you do route them through one subroutine, **decide what it returns**:
+`OSREAD` does not hand back the same thing on every port. See "`OSREAD` returns
+the file's bytes on two systems and a dynamic array on two" in section 3 -- that
+is the silent-difference half of this same statement.
+
 ### `RETURN(value)` needs its parentheses on UniVerse
 
 In a `FUNCTION`, UniVerse requires the parenthesised form:
@@ -935,6 +940,52 @@ and `ICONV(...,"MX0C")` round-trips with length preserved.
 Both of these hit a length-framed wire protocol at once and produced no error
 anywhere: a framed wire has no resynchronisation point, so a short frame just
 makes the far end wait forever.
+
+### `OSREAD` returns the file's bytes on two systems and a dynamic array on two
+
+Reading a whole OS file gives you **two different things** depending on the
+port, and both compile and both look right:
+
+| | how a file is read | a two-line file `AAA\nBBB\n` |
+|---|---|---|
+| MVX | `OSREAD()` function | raw bytes — `DCOUNT(nl)=3 DCOUNT(@AM)=1` |
+| UniData | `OSREAD ... FROM` | raw bytes — `DCOUNT(nl)=3 DCOUNT(@AM)=1` |
+| **jBASE** | `OSREAD ... FROM` | **newline → `@AM`** — `DCOUNT(nl)=1 DCOUNT(@AM)=2` |
+| **UniVerse** | no `OSREAD`; `READSEQ` line by line | whatever you join the lines with |
+
+So the same source line
+
+```basic
+OPATH = TRIM(FIELD(OINFO, CHAR(10), 2))
+```
+
+returns the second line on MVX and UniData, and **the empty string** on jBASE
+and UniVerse. No error, on any of them.
+
+jBASE also **drops the trailing newline**, so a file ending in one reads back a
+byte shorter there than on UniData — which means `DCOUNT(x, CHAR(10))` differs
+by one between ports even after you have normalised the separator. Parse with
+`FIELD`, never by counting to the end.
+
+In mv_package#118 this made `MVPKG.FILE("READ", ...)` mean three things at once:
+its own header documented `@AM`, every one of its callers parsed `CHAR(10)`, and
+only two of the four ports produced `@AM`. The store's `operator` marker parsed
+to an empty owner path, a VOC file pointer was written to `/MVPKG.STORE`
+instead of `/home/rocky/uv98d/mvpkg/MVPKG.STORE`, and `MVPKG list` reported
+
+```
+mvpkg: cannot open the package store MVPKG.STORE
+```
+
+on a **fresh install that reported success at every step**. The parallel
+`STOREWRITE` failed the same way and silently, so installs never reached the
+inventory either.
+
+**Normalise in the seam, and say which form it hands back.** A seam whose
+documented contract nothing implements is worse than no seam: it makes the
+callers look wrong. If you convert on jBASE, use the `CONVERT` **statement** —
+the `CONVERT()` *function* takes its arguments in the opposite order there (see
+§3 above) and returns rubbish rather than failing.
 
 ### VOC attribute 1 carries a description
 
