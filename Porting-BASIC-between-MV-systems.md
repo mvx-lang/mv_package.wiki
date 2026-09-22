@@ -879,6 +879,8 @@ which is true on every other platform too.
 | `DEFFUN f() CALLING "*NAME"` | UniData, UniVerse | **jBASE has no `CALLING` clause** — *syntax error near "CALLING"*. jBASE resolves a `DEFFUN` by name against the catalog, so where the name is already cataloged the aliasing is not needed; guard the clause and declare the plain `DEFFUN` |
 | `LOCATE ... SETTING` (Format 2) | flavour-dependent | use parenthesised **Format 1** only; Format 2 searches a different level on UniData than UniVerse |
 | `OSWRITE ... ELSE` | — | no `ELSE` clause on UniData: *"Misuse of reserved word 'ELSE'"*, reported at a line well past the real one. `OSREAD ... ELSE` is fine |
+| `TRANSACTION START/COMMIT/ABORT` | MVX, UniData, UniVerse | jBASE spells it `TRANSTART` / `TRANSEND` / `TRANSABORT` and rejects the U2 form with a bare *syntax error* under `START` |
+| `@TRANSACTION` | MVX, UniData, UniVerse | **jBASE has none** — *"Unknown @ system constant @TRANSACTION specified"*. jBASE asks the same question with `TRANSQUERY()` |
 
 ---
 
@@ -940,6 +942,157 @@ and `ICONV(...,"MX0C")` round-trips with length preserved.
 Both of these hit a length-framed wire protocol at once and produced no error
 anywhere: a framed wire has no resynchronisation point, so a short frame just
 makes the far end wait forever.
+
+### `@TRANSACTION` is 1 on UniData and an ever-increasing NUMBER on UniVerse
+
+Inside one transaction, UniData 8.3 answers `1` (`outside=0`, `inside=1`).
+UniVerse answers whatever the next transaction number happens to be — measured
+on 14.2.1, the same one-`START` program answered `3`, then `4`, then `7`, `8`,
+`9` on successive runs:
+
+```basic
+PRINT "outside=":@TRANSACTION
+TRANSACTION START ELSE PRINT "start failed"
+PRINT "inside=":@TRANSACTION
+TRANSACTION ABORT
+```
+
+```
+outside=0
+inside=7          <- 8 on the next run, 9 on the one after
+```
+
+Nesting is counted **on top of** that number. Three successive `START`s on
+UniVerse gave `n`, `n+1`, `n+2`, and each `ABORT` unwound one level, the last
+returning to `0`:
+
+```
+outside=0     after start1=4   after start2=5   after start3=6
+              after abort1=5   after abort2=4   after abort3=0
+```
+
+So **`IF @TRANSACTION = 1` compiles everywhere and silently never fires on
+UniVerse** — the worst possible shape, because the branch simply never runs
+and no error is reported. Only truthiness ports:
+
+```basic
+IF @TRANSACTION THEN ...          * portable
+IF @TRANSACTION = 1 THEN ...      * UniData only
+```
+
+**Nesting differs too, and it is the same probe.** UniVerse nests; UniData
+refuses. Three `START`s on UniVerse all succeeded (above). On UniData 8.3 the
+second one takes the `ELSE` and the depth does not move:
+
+```
+started
+inside=1
+nesting refused
+after 2nd start=1
+```
+
+So a subroutine that opens its own transaction without checking gets a nested
+one on UniVerse and a failed `START` on UniData. Have it check first, and only
+commit what it started — this compiles and behaves identically on both:
+
+```basic
+MINE = 0
+IF NOT(@TRANSACTION) THEN
+   TRANSACTION START ELSE STOP
+   MINE = 1
+END
+* ... do the work ...
+IF MINE THEN
+   TRANSACTION COMMIT ELSE PRINT "commit failed"
+END
+```
+
+**The block `IF ... END` is not optional.** The one-line spelling
+`IF MINE THEN TRANSACTION COMMIT ELSE PRINT "..."` will not compile on
+UniVerse: the `ELSE` binds to the `IF`, which leaves `TRANSACTION COMMIT`
+without the clause UniVerse requires.
+
+Called once outside a transaction and once inside one, that subroutine gives:
+
+```
+UniVerse:  in sub: depth=10 mine=1      UniData:  in sub: depth=1 mine=1
+           in sub: depth=11 mine=0                in sub: depth=1 mine=0
+```
+
+Same behaviour, different numbers — which is the whole point of the entry.
+
+And UniVerse **requires** `THEN`/`ELSE` on `TRANSACTION START`; a bare one will
+not compile:
+
+```
+000007          TRANSACTION START
+                               ^
+End of Line unexpected, Was expecting: "ELSE", "ON", "THEN", "THENEOL", "ELSEEOL"
+```
+
+`TRANSACTION ABORT`, conversely, **rejects** a clause:
+
+```
+000002          TRANSACTION ABORT ELSE PRINT "aborted badly"
+                                ^
+"ELSE" unexpected, Was expecting: ';', End of Line
+```
+
+Which is coherent — starting and committing can fail in ways a program should
+branch on, discarding cannot — but it means the three statements do not take
+the same shape, and a guard written for one will not compile for another.
+
+### An `EXECUTE`'d program does NOT join the caller's transaction
+
+True on both jBASE and UniData, which is what makes it dangerous — it is not a
+difference to guard, it is a shared behaviour nobody expects. The child runs
+outside the transaction and sees a **stale view** of anything the parent wrote
+inside it, with no error anywhere.
+
+On jBASE 6.2.1.1, the parent holds a transaction and the child reports none:
+
+```
+parent TRANSQUERY after start=1
+  child TRANSQUERY=0
+```
+
+On UniData, a parent that writes a record inside a transaction and then
+`EXECUTE`s a `COUNT` of that file gets `0 record(s) counted`.
+
+Keep anything that must see the transaction's own writes in-process — a
+subroutine via `CALL`, not a program via `EXECUTE`.
+
+While measuring that, two related facts on jBASE: an `EXECUTE`'d program gets a
+**fresh unnamed `COMMON`** (reading it raises *"Invalid or uninitialised
+variable -- ZERO USED"*), while a **named** `COMMON` block IS shared with the
+caller. So `COMMON /NAME/` crosses an `EXECUTE` and bare `COMMON` does not.
+
+### `SYSTEM(12)` is milliseconds — except on UniVerse, where it is seconds
+
+Not a precision difference — a **unit** difference, so elapsed-time arithmetic
+is wrong by a factor of 1000 with nothing reported. Measured at roughly the
+same moment of the day:
+
+| | `TIME()` | `SYSTEM(12)` |
+|---|---|---|
+| MVX | `48383` | `48383240` (ms) |
+| jBASE 6.2.1.1 | `12368` | `12368816` (ms) |
+| UniData 8.3 | `12458` | `12458050` (ms) |
+| UniVerse 14.2.1 | `12229.8222` | `12229.8222` (s, fractional) |
+
+On UniVerse `SYSTEM(12)` is simply `TIME()` again, fraction included — it is
+the only one of the four that is not milliseconds.
+
+`TIME()` carrying a fraction on UniVerse also breaks the standard "wait for the
+clock to tick" calibration loop, because `TIME() # START` is true immediately:
+
+```basic
+START = TIME() ; LOOP UNTIL TIME() # START DO REPEAT             * never waits on UV
+START = INT(TIME()) ; LOOP UNTIL INT(TIME()) # START DO REPEAT   * portable
+```
+
+Left unguarded it does not fail — it *reports*. A benchmark calibrated this way
+on UniVerse claimed a run of 203,804 seconds.
 
 ### `OSREAD` returns the file's bytes on two systems and a dynamic array on two
 
