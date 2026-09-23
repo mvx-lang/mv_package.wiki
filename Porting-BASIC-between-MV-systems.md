@@ -798,11 +798,58 @@ Variable Name (LOCAL) unexpected, Was expecting: ';', End of Line
 `RETURN(x)` is accepted by MVX, UniData and jBASE too, so it is the portable
 spelling -- always write the parentheses.
 
-### `@USER.TYPE` is UniData-only
+### `@USER.TYPE` is UniData-only — and on jBASE it silently inverts your guard
 
-UniVerse has no such variable.  Guard the check, not the program, and decide
-what "cannot ask" should mean: for an advisory message, assume interactive,
-because staying silent in a real terminal is worse than printing in a phantom.
+UniVerse has no such variable: it is a compile error there, which is at least
+loud.  **jBASE is the dangerous one.** It compiles, and returns an EMPTY
+STRING:
+
+```
+X = @USER.TYPE
+PRINT "len=":LEN(X):" isnum=":NUM(X):" ne0=":(X # 0)
+```
+
+```
+len=0 isnum=1 ne0=1          <- jBASE 6.2.1.1
+```
+
+`"" # 0` is **true** (measured the same on jBASE, UniData 8.3 and MVX), so the
+standard guard
+
+```basic
+IF @USER.TYPE # 0 THEN RETURN      ;* "not a terminal, stay quiet"
+```
+
+**returns ALWAYS on jBASE** — the routine never runs, on any terminal, and
+nothing reports it. That is the exact opposite of the advice below, arrived at
+by accident.
+
+Guard the check, not the program, and decide what "cannot ask" should mean:
+for an advisory message, assume interactive, because staying silent in a real
+terminal is worse than printing in a phantom.
+
+**What `@USER.TYPE` answers where it works** (UniData 8.3, and MVX): `0` on a
+real terminal, `1` in a phantom, `2` in a piped session. `SYSTEM(2)`/`SYSTEM(3)`
+are no substitute — they returned the 80x23 defaults in all three contexts.
+
+**Note for test suites:** a piped session answers `2`, so a guard of this shape
+returns immediately in any scripted test. A routine behind one has never been
+exercised by a piped suite.
+
+### `@LEVEL` ports where `@USER.TYPE` does not
+
+`@LEVEL` — how many programs are above this one — behaves **identically on
+UniData 8.3, UniVerse 14.2.1, jBASE 6.2.1.1 and MVX**: `0` for a program run
+from the prompt, `1` for the same program reached through an `EXECUTE`.
+
+```basic
+IF @LEVEL THEN RETURN      ;* something is above me -- ask nobody
+```
+
+It is not a replacement for `@USER.TYPE`, because it answers a different
+question: in a **phantom** it is still `0` (measured on UniData), so it cannot
+tell you whether a terminal exists. The two are orthogonal, and a routine that
+prompts wants both — but only one of them ports.
 
 ### UniVerse checks `COMMON` block sizes across a `CALL`; jBASE does not
 
