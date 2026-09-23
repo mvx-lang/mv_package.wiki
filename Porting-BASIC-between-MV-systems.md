@@ -836,20 +836,43 @@ are no substitute — they returned the 80x23 defaults in all three contexts.
 returns immediately in any scripted test. A routine behind one has never been
 exercised by a piped suite.
 
-### `@LEVEL` ports where `@USER.TYPE` does not
+### `@LEVEL` exists everywhere — and OpenQM counts from 1, not 0
 
-`@LEVEL` — how many programs are above this one — behaves **identically on
-UniData 8.3, UniVerse 14.2.1, jBASE 6.2.1.1 and MVX**: `0` for a program run
-from the prompt, `1` for the same program reached through an `EXECUTE`.
+`@LEVEL` is how many programs are above this one. It compiles on every system
+measured, which makes it look like the portable answer where `@USER.TYPE` is
+not. **It is not, and the way it fails is silent.**
+
+| | `@LEVEL` from the prompt | through an `EXECUTE` |
+|---|---|---|
+| UniData 8.3 | 0 | 1 |
+| UniVerse 14.2.1 | 0 | 1 |
+| jBASE 6.2.1.1 | 0 | 1 |
+| **ScarletDME (OpenQM) 2.6-6** | **1** | **2** |
+| MVX | 0 | 1 |
+
+So the idiom everyone writes
 
 ```basic
 IF @LEVEL THEN RETURN      ;* something is above me -- ask nobody
 ```
 
-It is not a replacement for `@USER.TYPE`, because it answers a different
-question: in a **phantom** it is still `0` (measured on UniData), so it cannot
-tell you whether a terminal exists. The two are orthogonal, and a routine that
-prompts wants both — but only one of them ports.
+**is true at the top level on OpenQM**, and the routine returns always — the
+same shape of silent failure as `@USER.TYPE` on jBASE, from the opposite
+direction. Nothing reports it.
+
+Portable code must not test `@LEVEL` for truth. Capture the base at entry and
+compare against it, or test `@LEVEL > BASE` where `BASE` is established once:
+
+```basic
+COMMON /LVL/ BASE.LEVEL
+IF BASE.LEVEL = "" THEN BASE.LEVEL = @LEVEL      ;* whatever the top is here
+IF @LEVEL > BASE.LEVEL THEN RETURN
+```
+
+**It is also not a replacement for `@USER.TYPE`**, whatever the base: in a
+**phantom** it is still the top value (measured on UniData), so it cannot tell
+you whether a terminal exists. The two are orthogonal, and a routine that
+prompts wants both — and neither one ports without care.
 
 ### UniVerse checks `COMMON` block sizes across a `CALL`; jBASE does not
 
@@ -1194,12 +1217,15 @@ called differs**, and nothing reports the mismatch.
 
 `PA` paragraphs written into VOC, each printing a distinct banner:
 
-| record | UniData 8.3 | UniVerse 14.2.1 | jBASE 6.2.1.1 |
-|---|---|---|---|
-| `LOGIN` | **runs** | **runs** | nothing |
-| the account name (`demo`, `bench`, `lgtest`) | ignored | **runs** — matching the account name exactly as the system knows it, so lowercase `bench`; `BENCH` never fired | nothing |
-| the Unix user name (`rocky` / `ROCKY`) | ignored | — | — |
-| `LOGIN` **and** the account name both present | `LOGIN` runs | **the account name wins**; `LOGIN` does not run | — |
+| record | UniData 8.3 | UniVerse 14.2.1 | jBASE 6.2.1.1 | ScarletDME 2.6-6 |
+|---|---|---|---|---|
+| `LOGIN` | **runs** | **runs** | nothing | **runs** |
+| the account name (`demo`, `bench`, `lgtest`, `qmtest`) | ignored | **runs** — matching the account name exactly as the system knows it, so lowercase `bench`; `BENCH` never fired | nothing | ignored |
+| the Unix user name (`rocky` / `ROCKY`) | ignored | — | — | — |
+| `LOGIN` **and** the account name both present | `LOGIN` runs | **the account name wins**; `LOGIN` does not run | — | `LOGIN` runs |
+
+Paragraphs (`PA`) and PROCs (`PQ`) both run on ScarletDME, so a `LOGIN` there
+may be either, as on the U2 systems.
 
 **Use `LOGIN`.** It is the only spelling that works on both U2 systems.
 
