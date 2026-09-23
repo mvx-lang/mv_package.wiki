@@ -1229,14 +1229,37 @@ may be either, as on the U2 systems.
 
 **Use `LOGIN`.** It is the only spelling that works on both U2 systems.
 
-**jBASE has none of this.** Entering an account runs nothing: a `PA` record
-written into `MD` is not recognised — invoking it by name falls through to the
-OS (`LOGIN: No such file or directory`, because `jsh` runs OS commands) — and
-that holds under the default emulation *and* under `-e d3`. jBASE `MD` verb
-records are opcode entries (`001 t`, `002 16`), not paths or paragraphs. Its
-account entry is a Unix login instead, and its `LOGTO` is a genuine
-re-authentication: it **prompts for a password** (`logto.b`), where the U2
-`LOGTO` just moves. Do not assume a login proc ports to jBASE at all.
+**jBASE has none of this, because its login IS the Unix login.** Entering an
+account runs nothing: a `PA` record written into `MD` is not recognised —
+invoking it by name falls through to the OS (`LOGIN: No such file or
+directory`, because `jsh` runs OS commands) — and that holds under the default
+emulation *and* under `-e d3`. jBASE `MD` verb records are opcode entries
+(`001 t`, `002 16`), not paths or paragraphs.
+
+An account there is a **directory registered in `$JBCDATADIR/SYSTEM`**:
+
+```
+lgx
+001 D                    <- type: directory
+002 /home/rocky/lgx      <- path
+003 (empty) ...
+```
+
+There is no VOC. You log into Unix, your shell profile sets the jBASE
+environment and starts `jsh` in an account directory — so **the `.profile` is
+the login proc**, and it lives outside the account. Nothing an account carries
+can run on entry.
+
+Its `LOGTO` is also a genuine re-authentication: it **prompts for a password**
+(`logto.b`), where the U2 `LOGTO` just moves.
+
+*Unverified:* the `jsh` binary carries three login-shaped hooks — a sourced
+shell script `$JBCRELEASEDIR/config/jshlogin`, a `JBCLOGINPROG` environment
+variable, and a `LoginProcAttr1` symbol. On 6.2.1.1 **none of them fired**
+when tried: creating `config/jshlogin`, setting `JBCLOGINPROG` to a cataloged
+program, running `jsh` as a login shell (`argv[0]` = `-jsh`), and putting a
+verb in SYSTEM attribute 3 all did nothing. They may need a condition not
+reproduced here, or be vestigial. Do not rely on them without testing.
 
 The trap runs one way: on UniVerse an account that already has an
 account-named record keeps using it and silently ignores a `LOGIN` added
