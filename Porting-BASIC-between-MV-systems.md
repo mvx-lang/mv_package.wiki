@@ -1139,6 +1139,33 @@ handle names a place in a store reached through the account's bindings, not a
 path to a file, so one that survived would follow the session into the new
 account rather than keep pointing where it was opened.
 
+### The login proc has a different NAME on each system, and UniVerse prefers its own
+
+Both systems run something when you enter an account — a fresh login, a
+`LOGTO` from TCL, and a `LOGTO` from inside a BASIC program. **What it is
+called differs**, and nothing reports the mismatch.
+
+`PA` paragraphs written into VOC, each printing a distinct banner:
+
+| VOC record | UniData 8.3 | UniVerse 14.2.1 |
+|---|---|---|
+| `LOGIN` | **runs** | **runs** |
+| the account name (`demo` / `DEMO`, `bench` / `BENCH`) | ignored | **runs** — matching the account name exactly as the system knows it, so lowercase `bench`; `BENCH` never fired |
+| the Unix user name (`rocky` / `ROCKY`) | ignored | — |
+| `LOGIN` **and** the account name both present | `LOGIN` runs | **the account name wins**; `LOGIN` does not run |
+
+**Use `LOGIN`.** It is the only spelling that works on both.
+
+The trap runs one way: on UniVerse an account that already has an
+account-named record keeps using it and silently ignores a `LOGIN` added
+beside it. If a `LOGIN` you installed appears to do nothing on UniVerse, look
+for a VOC record named after the account.
+
+**An account-named login does not survive a rename**, which matters when a
+whole account is moved or checked out under a different name — the login
+simply stops existing. Normalise it to `LOGIN` when moving an account between
+systems.
+
 ### `SYSTEM(12)` is milliseconds — except on UniVerse, where it is seconds
 
 Not a precision difference — a **unit** difference, so elapsed-time arithmetic
