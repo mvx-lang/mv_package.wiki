@@ -1147,14 +1147,23 @@ called differs**, and nothing reports the mismatch.
 
 `PA` paragraphs written into VOC, each printing a distinct banner:
 
-| VOC record | UniData 8.3 | UniVerse 14.2.1 |
-|---|---|---|
-| `LOGIN` | **runs** | **runs** |
-| the account name (`demo` / `DEMO`, `bench` / `BENCH`) | ignored | **runs** — matching the account name exactly as the system knows it, so lowercase `bench`; `BENCH` never fired |
-| the Unix user name (`rocky` / `ROCKY`) | ignored | — |
-| `LOGIN` **and** the account name both present | `LOGIN` runs | **the account name wins**; `LOGIN` does not run |
+| record | UniData 8.3 | UniVerse 14.2.1 | jBASE 6.2.1.1 |
+|---|---|---|---|
+| `LOGIN` | **runs** | **runs** | nothing |
+| the account name (`demo`, `bench`, `lgtest`) | ignored | **runs** — matching the account name exactly as the system knows it, so lowercase `bench`; `BENCH` never fired | nothing |
+| the Unix user name (`rocky` / `ROCKY`) | ignored | — | — |
+| `LOGIN` **and** the account name both present | `LOGIN` runs | **the account name wins**; `LOGIN` does not run | — |
 
-**Use `LOGIN`.** It is the only spelling that works on both.
+**Use `LOGIN`.** It is the only spelling that works on both U2 systems.
+
+**jBASE has none of this.** Entering an account runs nothing: a `PA` record
+written into `MD` is not recognised — invoking it by name falls through to the
+OS (`LOGIN: No such file or directory`, because `jsh` runs OS commands) — and
+that holds under the default emulation *and* under `-e d3`. jBASE `MD` verb
+records are opcode entries (`001 t`, `002 16`), not paths or paragraphs. Its
+account entry is a Unix login instead, and its `LOGTO` is a genuine
+re-authentication: it **prompts for a password** (`logto.b`), where the U2
+`LOGTO` just moves. Do not assume a login proc ports to jBASE at all.
 
 The trap runs one way: on UniVerse an account that already has an
 account-named record keeps using it and silently ignores a `LOGIN` added
