@@ -1067,6 +1067,66 @@ While measuring that, two related facts on jBASE: an `EXECUTE`'d program gets a
 variable -- ZERO USED"*), while a **named** `COMMON` block IS shared with the
 caller. So `COMMON /NAME/` crosses an `EXECUTE` and bare `COMMON` does not.
 
+### A program SURVIVES its own `LOGTO`, and the new account's `LOGIN` runs
+
+`EXECUTE "LOGTO <account>"` compiles everywhere. What it does afterwards is
+the part that differs, and nothing reports the difference.
+
+On **UniData 8.3** and **UniVerse 14.2.1** the calling program keeps running
+*and stays in the new account*:
+
+```basic
+PRINT "program: before the logto"
+EXECUTE "LOGTO artdemo"
+PRINT "program: after the logto"
+EXECUTE "WHERE"
+```
+
+```
+program: before the logto
+*** LOGIN PARAGRAPH RAN IN ARTDEMO ***
+program: after the logto
+/home/rocky/artdemo
+```
+
+Both lines print — so this is not a way to end a program — and the `WHERE`
+afterwards reports the **new** account. TCL was still in artdemo when the
+program ended. UniVerse behaves identically.
+
+**The target account's VOC `LOGIN` runs on the way in.** With a `PA`
+paragraph written to `VOC` as `LOGIN`:
+
+```
+1 PA
+2 DISPLAY *** LOGIN PARAGRAPH RAN IN ARTDEMO ***
+```
+
+it ran in all three cases on both systems: a fresh login to the account, a
+`LOGTO` typed at TCL, and the `EXECUTE "LOGTO ..."` above. So a program that
+moves account triggers arbitrary code belonging to that account — worth
+knowing before a menu moves between companies.
+
+**A handle opened before the `LOGTO` still reads afterwards on UniData** — a
+handle there names a file, not a store. Opened in `demo`, read after moving to
+`artdemo`:
+
+```
+opened in demo
+  an id here: 9999
+after the logto
+  the old handle still reads: 95 bytes
+  opened again in the new account
+```
+
+**Where it bites when porting to MVX:** MVX has no `LOGIN` hook at all, so
+account setup that lived in a `LOGIN` paragraph has to move into the program.
+The move itself works — `EXECUTE "LOGTO ..."`, or the native `LOGTO()`
+intrinsic, which returns 1/0 with the reason in `STATUS()` — but MVX **closes
+the old account's files** and refuses the move while a transaction is open.
+Code that keeps handles in `COMMON` across a `LOGTO` — the Gentrack pattern —
+must re-open them on MVX; a stale handle there says so rather than reading
+whatever the old one pointed at.
+
 ### `SYSTEM(12)` is milliseconds — except on UniVerse, where it is seconds
 
 Not a precision difference — a **unit** difference, so elapsed-time arithmetic
