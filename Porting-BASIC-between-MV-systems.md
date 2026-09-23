@@ -1106,17 +1106,26 @@ it ran in all three cases on both systems: a fresh login to the account, a
 moves account triggers arbitrary code belonging to that account — worth
 knowing before a menu moves between companies.
 
-**A handle opened before the `LOGTO` still reads afterwards on UniData** — a
-handle there names a file, not a store. Opened in `demo`, read after moving to
-`artdemo`:
+**A handle opened before the `LOGTO` still reads afterwards**, on UniData *and*
+UniVerse — a handle there names a file, not a store. Measured against a file
+that exists **only in the account being left**, so it is the handle surviving
+and not a file of the same name in the new account:
 
 ```
-opened in demo
-  an id here: 9999
-after the logto
-  the old handle still reads: 95 bytes
-  opened again in the new account
+opened LTONLY in demo
+/home/rocky/artdemo
+  old handle reads: written in demo
+  and LTONLY does NOT exist in artdemo (control)
 ```
+
+| | opened | after the `LOGTO` | control |
+|---|---|---|---|
+| UniData 8.3 | `demo/LTONLY` | reads `written in demo` | not in artdemo |
+| UniVerse 14.2.1 | `bench/LTONLY` | reads `written in bench` | not in ltacct |
+
+Use a file unique to one account when checking this yourself: an earlier run
+of this probe opened a file both accounts had, and could not tell a surviving
+handle from a same-named file in the new account.
 
 **Where it bites when porting to MVX:** MVX has no `LOGIN` hook at all, so
 account setup that lived in a `LOGIN` paragraph has to move into the program.
@@ -1125,7 +1134,10 @@ intrinsic, which returns 1/0 with the reason in `STATUS()` — but MVX **closes
 the old account's files** and refuses the move while a transaction is open.
 Code that keeps handles in `COMMON` across a `LOGTO` — the Gentrack pattern —
 must re-open them on MVX; a stale handle there says so rather than reading
-whatever the old one pointed at.
+whatever the old one pointed at. The difference is not stubbornness: an MVX
+handle names a place in a store reached through the account's bindings, not a
+path to a file, so one that survived would follow the session into the new
+account rather than keep pointing where it was opened.
 
 ### `SYSTEM(12)` is milliseconds — except on UniVerse, where it is seconds
 
