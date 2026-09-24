@@ -141,6 +141,18 @@ uses — fold native CallC code, catalog, deploy the verbs and files the manifes
 declares. There is no package-supplied build script, deliberately: a source
 install runs no code the manifest did not describe.
 
-So a package whose source does not compile on your platform fails at the
-compile, naming the item. That is a fact about the package, not about your
-install — report it to the package.
+A package that does not *claim* your platform is refused outright, before
+anything is downloaded:
+
+```
+$ MVPKG install mvx-lang/curl-cmd          # on mvx
+mvx-lang/curl-cmd: not installed — supports udt, uv, jbase, not mvx
+```
+
+A package that declares no systems at all is not refused — plenty predate the
+field, and refusing on silence would make a missing field an uninstallable
+package.
+
+What is left is a package that claims your platform and still will not build.
+That fails at the compile, naming the item. It is a fact about the package, not
+about your install — report it to the package.
