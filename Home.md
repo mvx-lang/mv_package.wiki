@@ -10,10 +10,11 @@ account. The repository *is* an MVX account (an mvx-git account).
 - **Release (binary).** `MVPKG install <name>` downloads a pre-built release tar
   and unpacks it whole — never compiled — so a release may be **binary-only**
   (pre-built `CATALOG`/`LIB`, no `BP` source).
-- **Source.** `MVPKG install <name> --source` clones the package's own
-  repository and builds it here, leaving an editable working copy that
-  `MVPKG update` can pull. MVPKG also does this on its own when the registry
-  serves no binary for your platform. See
+- **Source.** MVPKG builds from source on its own when the registry serves no
+  binary for your platform, and on request with
+  `MVPKG install <name> --source`, which leaves an editable working copy.
+  Neither needs the git package — it is preferred for `--source`, because a
+  clone can be pulled later. See
   [Installing a package from source](Installing-from-source).
 
 ## The client — MVPKG

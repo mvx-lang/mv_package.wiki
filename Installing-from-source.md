@@ -1,29 +1,40 @@
 # Installing a package from source
 
 A release is normally a **binary**: `MVPKG install <name>` downloads the
-pre-built tar and unpacks it whole, compiling nothing. A **source install**
-clones the package's own repository instead and builds it here, leaving an
-editable working copy you can change, rebuild and pull.
+pre-built tar and unpacks it, compiling nothing. Sometimes there is no binary to
+download, or you want the package's own tree to edit. Both build from source,
+and **neither needs the git package**.
 
-There are two ways to end up with one — you ask for it, or there is no binary
-to be had.
+## You usually don't have to ask
 
-## Prerequisite: the git package
-
-Source installs clone through the git engine (libgit2, no shell), so the git
-package has to be installed first:
+If the registry has no binary for your system and machine, `MVPKG install`
+builds from source on its own:
 
 ```
-MVPKG install mvx-lang/git
+MVPKG install mvx-lang/curl-cmd
+fetching mvx-lang/curl-cmd 1.2.0 ...
 ```
 
-Without it you get a direct answer rather than a failed build:
+There is nothing to opt into and nothing else to install first. The registry
+selects the package's source tarball, MVPKG downloads and unpacks it exactly as
+it would a binary, and then compiles it.
+
+It is recorded as an ordinary install of that version, because that is what it
+is — the same release, built here instead of on a build machine:
 
 ```
-mvpkg: source installs need the git package — MVPKG install mvx-lang/git
+PACKAGE               VERSION       STATUS
+mvx-lang/curl-cmd     1.2.0         system
 ```
+
+> Before mv_package#160 this refused, with *"no compatible release for
+> mvx/arm64 — install the git package to build from source"*, and demanded a
+> package with native libgit2 code before you could install anything at all.
 
 ## Asking for it: `--source`
+
+`--source` gives you the package's own tree in a working copy, and builds from
+there — for developing the package, or for running a branch.
 
 ```
 MVPKG install <name>[@ref] [--source [<dir>]]
@@ -35,44 +46,43 @@ MVPKG install mvx-lang/cmd@dev --source
 MVPKG install mvx-lang/cmd --source /u/work/cmd
 ```
 
-`<dir>` is where the working copy lands. Left out, it is the package's short
-name under `$HOME` — `mvx-lang/cmd` becomes `$HOME/cmd`. A relative path is
-taken as relative to `$HOME` too, so the clone is somewhere writable rather
-than wherever the account happens to sit.
+`<dir>` is where the tree lands. Left out, it is the package's short name under
+`$HOME` — `mvx-lang/cmd` becomes `$HOME/cmd`. A relative path resolves under
+`$HOME` too, so the copy is somewhere writable rather than wherever the account
+happens to sit.
 
 `@ref` is any ref the repository has: a branch, a tag, a commit.
 
-## Getting it without asking: the automatic fallback
-
-With no `--source` and no `@ref`, MVPKG still builds from source when the
-registry serves **no binary for this system and machine** and the package
-records a source repository. This is not a fallback you have to opt into — a
-package that has never published an artifact for your platform simply installs
-from source.
-
-With no binary *and* no git package, it stops and says which is missing rather
-than reporting that it installed nothing:
+A `--source` install is recorded as `source` rather than a version number,
+which is how `MVPKG list` and `MVPKG update` tell it apart:
 
 ```
-mvpkg: no compatible release for linux/x86_64 — install the git package to build from source
+PACKAGE               VERSION       STATUS
+mvx-lang/getopt       source        system
 ```
 
-## What an install actually does
+## With git, and without it
 
-1. Clones the repository (checking out `@ref` if given). The clone sets up the
-   working tree and `origin`, which is what lets `MVPKG update` pull it later.
-2. Installs the package's **build dependencies** — see below.
-3. Builds and deploys the working copy through the **same declarative path a
-   binary install uses**: fold native CallC code, catalog, deploy the verbs and
-   files the manifest declares. There is no package-supplied build script, on
-   purpose: a source install runs no code the manifest did not describe.
+| | with the git package | without it |
+|---|---|---|
+| where the tree comes from | `git clone`, through the git engine (libgit2, no shell, any tier) | a tarball download |
+| no `@ref` | the repository's default branch | the registry's source asset for that release |
+| `@ref` | that ref checked out | `https://github.com/<owner>/<repo>/archive/<ref>.tar.gz` |
+| `MVPKG update` | fast-forwards with a pull | re-fetch (see below) |
+
+git is **preferred, not required**. A clone has an `origin` and can be pulled
+later; a tarball tree cannot, and that is the whole difference.
+
+The tarball route uses `.tar.gz` rather than GitHub's `.zip` deliberately:
+`MVPKGOS` has an `UNTAR` op and no unzip, and `UNTAR` already unwraps the single
+`<repo>-<ref>/` directory an archive arrives in. GitHub serves every ref that
+way, `HEAD` included.
 
 ## Build dependencies
 
-A source install compiles, so anything needed *to build* has to be present
+A source install compiles, so whatever it compiles *against* has to be there
 first — mvpkg itself supplies the shared `PLATFORM.H` that managed packages
-`$INCLUDE`, for instance. Those are declared separately from runtime
-dependencies:
+`$INCLUDE`, for instance. Those are declared apart from runtime dependencies:
 
 ```json
 {
@@ -81,39 +91,56 @@ dependencies:
 }
 ```
 
-In `PKG` they are the lines marked `+`. They are read from the **cloned
-working copy's** manifest, so the clone happens first; anything already in this
-account's lock is reported and skipped rather than reinstalled. A binary
+In `PKG` they are the lines marked `+`. MVPKG installs them before building,
+and says so:
+
+```
+installing build dependency mvx-lang/mvpkg ...
+```
+
+Anything already in this account's lock is reported and skipped. A binary
 install receives an already-compiled package and pulls none of them.
 
 ## What gets recorded
 
 | Where | What |
 |---|---|
-| store `SRC.<key>` | the working-copy path, so `MVPKG update` can find it |
-| store `installed` | the package at version `source` |
-| account lock | version `source`, plus the ref and the **resolved commit SHA** |
+| store `installed` | the package — its version for an automatic source build, `source` for `--source` |
+| store `SRC.<key>` | a `--source` working copy's path, so `MVPKG update` can find it |
+| account lock | the version or `source`, and for a clone the ref and the **resolved commit SHA** |
 
-The lock pins the commit, not the ref, deliberately: `dev` today and `dev` next
-week are different trees, so pinning the name would reproduce a *name* rather
-than a build. If the engine cannot report the SHA the pin is left empty — that
+The lock pins the commit rather than the ref on purpose: `dev` today and `dev`
+next week are different trees, so pinning the name would reproduce a *name*
+rather than a build. If the SHA cannot be read the pin is left empty — that
 costs reproducibility, not the package.
 
-## Updating a source install
+## Updating
 
 ```
 MVPKG update <name>
 ```
 
-`MVPKG update` notices the installed version is `source` and fast-forwards the
-working copy with a pull, then rebuilds and redeploys so the pulled — or
-locally edited — source goes live. Your own commits in that working copy are a
-normal git situation; the pull is a fast-forward, not a reset.
+An automatic source build updates like any other package: a newer release means
+a newer download, built again.
 
-## Seeing which installs are source
+A `--source` working copy depends on how it was made. A clone is fast-forwarded
+with a pull and rebuilt, so pulled — or locally edited — source goes live. A
+tarball tree has no `origin` to pull from, and MVPKG says so rather than
+failing at a pull it could never do:
 
 ```
-MVPKG list
+mvx-lang/cmd: /u/work/cmd is a source tree with no repository (fetched
+  as a tarball), so there is nothing to pull.  Re-fetch it with:
+  MVPKG install mvx-lang/cmd --source /u/work/cmd
 ```
 
-A source install shows its version as `source` rather than a number.
+## When it cannot work
+
+A package builds from source through the same declarative path a binary install
+uses — fold native CallC code, catalog, deploy the verbs and files the manifest
+declares. There is no package-supplied build script, deliberately: a source
+install runs no code the manifest did not describe.
+
+So a package whose source does not compile on your platform fails at the
+compile, naming the item. That is a fact about the package, not about your
+install — report it to the package.
