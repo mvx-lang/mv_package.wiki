@@ -1487,6 +1487,46 @@ pointer.
   which reports it by compiling nothing rather than by failing.
 - Sockets are TCP-only; FIFOs carry binary if length-framed, and `READBLK` must
   never over-request.
+- **Every bare `RETURN` inside a `FUNCTION` warns, and you cannot silence it.**
+  A `GOSUB` section has to end in `RETURN`, and the compiler cannot tell that
+  from a function return, so it says:
+
+  ```
+  000093          RETURN
+                      ^
+  WARNING: no RETURN value specified, null used.
+  ```
+
+  **The runtime is correct** — the GOSUB returns to its caller and the function
+  still returns its own value. Measured, rather than assumed:
+
+  ```
+  FUNCTION ZGTEST(X)
+     MARK = "start"
+     GOSUB SUB1
+     MARK := "|after-gosub"
+     RETURN("done:" : MARK)
+  SUB1:
+     MARK := "|in-sub"
+     RETURN
+  ```
+  ```
+  result=[done:start|in-sub|after-gosub]
+  ```
+
+  And `RETURN ""` is **not** the way to quiet it — it is a compile error:
+
+  ```
+  WARNING: no RETURN value specified, null used.
+          ^
+  String Constant unexpected, Was expecting: ';', End of Line
+  1 Errors detected, No Object Code Produced.
+  ```
+
+  So the bare `RETURN` is the only form that compiles, and the warning is
+  unavoidable noise. UniData says nothing about the same source. Do not
+  restructure working code to chase it: count the warnings a file already
+  produces, and look only at a change in the count.
 
 ### UniData
 
