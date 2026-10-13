@@ -987,6 +987,85 @@ freshly installed package reported as needing an upgrade.
 The same applies to `<-1>` on values and subvalues. If you must use the append
 form, never let one of a parallel pair take an empty — push a sentinel instead.
 
+### `DEFFUN` takes a parameter LIST on three systems and a COUNT on MVX
+
+UniData, UniVerse and jBASE declare a function with dummy parameter names;
+MVX declares it with the number of arguments.
+
+```basic
+DEFFUN MAPFIELD(A, B, C, D, E)   * udt / uv / jbase
+DEFFUN MAPFIELD(5)               * MVX  (docs/statements.md: "DEFFUN NAME(argcount)")
+```
+
+The list form on MVX:
+
+```
+MAPSPEC:45: expected argument count
+```
+
+and dropping the declaration instead does not help, because MVX still needs the
+name declared before `NAME(...)` reads as a call rather than a subscript:
+
+```
+TRYSPEC2:1: MAPSPECT is not an intrinsic function or DIM'd array
+```
+
+This has not bitten the packages yet only because the functions MVX shares with
+the ports — `MAPFIELD`, `JSONENCODE`, `JSONDECODE` — are compiler **builtins**
+there, so a consumer guards the declaration out entirely:
+
+```basic
+$IFDEF MVX
+* the compiler builtin — nothing to declare
+$ELSE
+   DEFFUN MAPFIELD(A, B, C, D, E)
+$ENDIF
+```
+
+Any *other* cross-platform function needs the same guard around two spellings,
+not one declaration.
+
+### `SELECT` takes a list VARIABLE on three systems and none on MVX
+
+The portable-across-the-ports spelling is a select-list **variable**,
+pre-assigned, with `LOOP` / `ELSE EXIT`:
+
+```basic
+DLIST = ""                             * udt / uv / jbase
+SELECT FVAR TO DLIST
+LOOP
+   READNEXT ID FROM DLIST ELSE EXIT
+   ...
+REPEAT
+```
+
+Every part of that is load-bearing on one platform or another: UniVerse rejects
+a numbered list (`option 'S' requires variable name`) and will not parse
+`LOOP WHILE READNEXT ... DO`; UniData prints
+`UNINITIALIZED VARIABLE USED! Zero Assumed!` into the caller's own output if the
+list variable is not assigned first — which reads as a fault in whatever the
+program was printing.
+
+**MVX takes none of it.** It uses the *active* select list:
+
+```basic
+SELECT FVAR                            * MVX (docs/statements.md:333-334)
+LOOP
+   READNEXT ID ELSE EXIT
+   ...
+REPEAT
+```
+
+The ports' form on MVX:
+
+```
+MAPSPECT:60: unexpected token at end of statement
+```
+
+So a program that selects is not portable across all four without a guard, and
+the bare form that MVX wants is the one mv_git found "a bare SELECT with
+LOOP WHILE READNEXT does not" compile on the other three.
+
 ## 3. Compiles everywhere, behaves differently
 
 **The dangerous section.** Nothing fails; you get a wrong answer.
@@ -1454,6 +1533,36 @@ Delete `<name>.O` alongside `<name>` whenever you create or drop a temporary
 pointer.
 
 ---
+
+### A dictionary D-item puts the ASSOCIATION in a different attribute
+
+The dangerous one in this section, because reading the wrong attribute compiles
+everywhere and silently answers "no association" — so a codec projects a
+repeating group as a scalar and nothing says why.
+
+```
+MVX        1 D   2 attr#   3 conv   4 heading   5 format   6 assoc
+UniData    1 D   2 loc     3 conv   4 name      5 format   6 S/M     7 assoc
+UniVerse   1 D   2 loc     3 conv   4 name      5 format   6 S/M     7 assoc
+```
+
+(mvx `docs/open-dict.md`, which exists because "each platform **encodes** them
+differently".) They agree on 1–5 and diverge at **6**: MVX puts the association
+name there, UniData and UniVerse put single/multi there and the association at 7.
+
+**jBASE's shape is not recorded anywhere** — not in `open-dict.md`, not on this
+page. If you establish it, put it here.
+
+Reading whichever of 7 and 6 carries a **name** covers both documented shapes
+with no `$IFDEF`, because an association name is never `S` or `M` — which is
+exactly what the other layout puts in 6. Measured against real dictionaries
+(mapfield#24):
+
+| D-item written | association read |
+|---|---|
+| `6 = LINES` (MVX shape) | `LINES` |
+| `6 = M`, `7 = ITEMS` (UniData shape) | `ITEMS` |
+| `6 = S` (UniData shape, single-valued) | empty — **not** `"S"` |
 
 ## 4. Per-platform facts worth knowing before you start
 
